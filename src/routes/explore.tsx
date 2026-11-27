@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { createServerFn } from "@tanstack/react-start";
 import { MapPinIcon, SearchIcon, StoreIcon } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
@@ -64,6 +65,16 @@ function hrefWith(criteria: DirectorySearch, changes: Partial<DirectorySearch> =
 function Directory() {
   const data = Route.useLoaderData();
   const raw = Route.useSearch() as DirectorySearch | { invalid: true };
+  const [searchName, setSearchName] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const pending = sessionStorage.getItem("pending-saved-search-name");
+    if (pending) {
+      setSearchName(pending);
+      setSaveStatus("Masuk kembali untuk menyimpan pencarian ini, lalu tekan Simpan pencarian.");
+    }
+  }, []);
   if (!data || "invalid" in raw)
     return (
       <main id="main-content" tabIndex={-1} className="page-shell">
@@ -79,6 +90,33 @@ function Directory() {
       </main>
     );
   const filters = directorySearchSchema.parse(raw);
+  async function saveCurrentSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setSaveStatus("");
+    try {
+      const response = await fetch("/api/saved-searches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: searchName, criteria: filters }),
+      });
+      if (response.status === 401) {
+        sessionStorage.setItem("pending-saved-search-name", searchName);
+        window.location.assign(
+          `/sign-in?redirect_url=${encodeURIComponent(`/explore${directorySearchToUrl(filters)}`)}`,
+        );
+        return;
+      }
+      if (!response.ok) throw new Error();
+      sessionStorage.removeItem("pending-saved-search-name");
+      setSearchName("");
+      setSaveStatus("Pencarian tersimpan di profil pembeli.");
+    } catch {
+      setSaveStatus("Pencarian gagal disimpan. Data tetap ada; coba lagi.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const categoryName = (id: string) => data.categories.find((item) => item.id === id)?.name ?? id;
   const cityName = (id: string) => data.cities.find((item) => item.id === id)?.name ?? id;
   const number = (value: string) => new Intl.NumberFormat("id-ID").format(BigInt(value));
@@ -357,6 +395,27 @@ function Directory() {
               </a>
             </div>
           </div>
+          <form className="save-search-form" onSubmit={saveCurrentSearch}>
+            <label htmlFor="saved-search-name">Simpan pencarian ini</label>
+            <input
+              id="saved-search-name"
+              name="name"
+              maxLength={80}
+              required
+              value={searchName}
+              onChange={(event) => setSearchName(event.target.value)}
+            />
+            <button
+              className={buttonVariants({ variant: "outline" })}
+              disabled={saving}
+              type="submit"
+            >
+              {saving ? "Menyimpan…" : "Simpan pencarian"}
+            </button>
+            <p role="status" aria-live="polite">
+              {saveStatus}
+            </p>
+          </form>
           {chips.length > 0 && (
             <div className="active-filters" aria-label="Filter aktif">
               {chips.map(({ label, change }, index) => (

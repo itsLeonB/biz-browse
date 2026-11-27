@@ -118,6 +118,74 @@ test("favorites belong to the authenticated account", async () => {
   assert.equal((await write(first, false)).status, 200);
 });
 
+test("named searches are account-owned and reject invalid criteria", async () => {
+  const url = `${base}/api/saved-searches`;
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(url, { method: "POST" })).status, 401);
+  if (!authenticated) return;
+  const first = await httpAuthHeaders(outsider);
+  const second = await httpAuthHeaders(admin1);
+  const write = (headers: Record<string, string>, method: "POST" | "DELETE", body: unknown) =>
+    fetch(url, {
+      method,
+      headers: { ...headers, Origin: new URL(base).origin, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const criteria = {
+    q: "warung",
+    category: ["1"],
+    city: ["1"],
+    operatingModel: [],
+    scale: [],
+    minPrice: "",
+    maxPrice: "",
+    minRevenue: "",
+    maxRevenue: "",
+    minProfit: "",
+    maxProfit: "",
+    minAge: "",
+    maxAge: "",
+    sort: "price-asc",
+    view: "list",
+  };
+  assert.equal(
+    (
+      await write(first, "POST", {
+        name: "Cari warung",
+        criteria: { ...criteria, offerType: "asset-sale" },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { ...first, Origin: "https://example.com", "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Cari warung", criteria }),
+      })
+    ).status,
+    403,
+  );
+  const created = await write(first, "POST", { name: "Cari warung", criteria });
+  assert.equal(created.status, 200);
+  const { id } = (await created.json()) as { id: string };
+  assert.equal(
+    ((await (await fetch(url, { headers: first })).json()) as { id: string }[]).some(
+      (item) => item.id === id,
+    ),
+    true,
+  );
+  assert.equal(
+    ((await (await fetch(url, { headers: second })).json()) as { id: string }[]).some(
+      (item) => item.id === id,
+    ),
+    false,
+  );
+  assert.equal((await write(second, "DELETE", { id })).status, 404);
+  assert.equal((await write(first, "DELETE", { id })).status, 200);
+});
+
 test("signed-out visitors cannot access draft photos", async () => {
   const photos = `${base}/api/photos`;
   assert.equal((await fetch(`${photos}?listing=00000000-0000-4000-8000-000000000000`)).status, 403);
