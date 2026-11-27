@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { MapPinIcon, SearchIcon, StoreIcon } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -13,9 +12,6 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import {
   Empty,
@@ -24,54 +20,23 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty";
-
-const value = z
-  .string()
-  .regex(/^\d{1,18}$/)
-  .optional()
-  .or(z.literal(""));
-const taxonomyId = z
-  .string()
-  .refine((id) => /^\d{1,19}$/.test(id) && BigInt(id) <= 9223372036854775807n)
-  .optional()
-  .or(z.literal(""));
-const filtersSchema = z.object({
-  category: taxonomyId,
-  city: taxonomyId,
-  minPrice: value,
-  maxPrice: value,
-});
-type Filters = z.infer<typeof filtersSchema>;
+import {
+  directorySearchSchema,
+  directorySearchToUrl,
+  normalizeDirectorySearch,
+  type DirectorySearch,
+} from "@/lib/directory-search";
 
 const directory = createServerFn()
-  .validator((data: Filters) => data)
+  .validator((data: unknown) => data)
   .handler(async ({ data }) => {
-    const parsed = filtersSchema.safeParse(data);
-    if (!parsed.success) return null;
     const { getDirectory } = await import("../server/directory.server");
-    return getDirectory({
-      category: parsed.data.category || undefined,
-      city: parsed.data.city || undefined,
-      minPrice: parsed.data.minPrice || undefined,
-      maxPrice: parsed.data.maxPrice || undefined,
-    });
+    return getDirectory(data);
   });
 
 export const Route = createFileRoute("/explore")({
-  validateSearch: (search: Record<string, unknown>): Filters => {
-    const field = (value: unknown) =>
-      value === undefined
-        ? ""
-        : typeof value === "string" || typeof value === "number"
-          ? String(value)
-          : "invalid";
-    return {
-      category: field(search.category),
-      city: field(search.city),
-      minPrice: field(search.minPrice),
-      maxPrice: field(search.maxPrice),
-    };
-  },
+  validateSearch: (search: Record<string, unknown>) =>
+    (normalizeDirectorySearch(search) as Partial<DirectorySearch> | null) ?? { invalid: true },
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => directory({ data: deps }),
   pendingComponent: () => (
@@ -79,11 +44,11 @@ export const Route = createFileRoute("/explore")({
       Memuat bisnis…
     </main>
   ),
-  errorComponent: () => (
+  errorComponent: ({ reset }) => (
     <main id="main-content" tabIndex={-1} className="page-shell" role="alert">
       <h1>Bisnis belum dapat dimuat</h1>
       <p>Periksa koneksi Anda dan coba lagi.</p>
-      <button type="button" onClick={() => window.location.reload()}>
+      <button type="button" onClick={reset}>
         Coba lagi
       </button>
     </main>
@@ -91,25 +56,67 @@ export const Route = createFileRoute("/explore")({
   component: Directory,
 });
 
+function hrefWith(criteria: DirectorySearch, changes: Partial<DirectorySearch> = {}) {
+  return `/explore${directorySearchToUrl({ ...criteria, ...changes })}`;
+}
+
 function Directory() {
   const data = Route.useLoaderData();
-  const filters = Route.useSearch();
-  if (!data)
+  const raw = Route.useSearch() as DirectorySearch | { invalid: true };
+  if (!data || "invalid" in raw)
     return (
       <main id="main-content" tabIndex={-1} className="page-shell">
         <div className="page-intro">
-          <h1>Direktori Bisnis</h1>
+          <h1>Jelajahi bisnis</h1>
         </div>
         <Alert variant="destructive">
           <AlertTitle>Filter tidak valid</AlertTitle>
           <AlertDescription>
-            Periksa kembali pilihan Anda atau <a href="/explore">hapus filter</a>.
+            Periksa alamat pencarian atau <a href="/explore">hapus semua filter</a>.
           </AlertDescription>
         </Alert>
       </main>
     );
+  const filters = directorySearchSchema.parse(raw);
+  const categoryName = (id: string) => data.categories.find((item) => item.id === id)?.name ?? id;
+  const cityName = (id: string) => data.cities.find((item) => item.id === id)?.name ?? id;
+  const number = (value: string) => new Intl.NumberFormat("id-ID").format(BigInt(value));
+  const chips: { label: string; change: Partial<DirectorySearch> }[] = [
+    ...filters.category.map((id) => ({
+      label: categoryName(id),
+      change: { category: filters.category.filter((value) => value !== id) },
+    })),
+    ...filters.city.map((id) => ({
+      label: cityName(id),
+      change: { city: filters.city.filter((value) => value !== id) },
+    })),
+    ...filters.operatingModel.map((value) => ({
+      label: `Model: ${value}`,
+      change: { operatingModel: filters.operatingModel.filter((item) => item !== value) },
+    })),
+    ...filters.scale.map((value) => ({
+      label: `Skala: ${value}`,
+      change: { scale: filters.scale.filter((item) => item !== value) },
+    })),
+    ...(
+      [
+        ["minPrice", `Harga ≥ Rp ${number(filters.minPrice)}`],
+        ["maxPrice", `Harga ≤ Rp ${number(filters.maxPrice)}`],
+        ["minRevenue", `Omzet bulanan ≥ Rp ${number(filters.minRevenue)}`],
+        ["maxRevenue", `Omzet bulanan ≤ Rp ${number(filters.maxRevenue)}`],
+        ["minProfit", `Laba bulanan ≥ Rp ${number(filters.minProfit)}`],
+        ["maxProfit", `Laba bulanan ≤ Rp ${number(filters.maxProfit)}`],
+        ["minAge", `Usia ≥ ${filters.minAge} tahun`],
+        ["maxAge", `Usia ≤ ${filters.maxAge} tahun`],
+      ] as const
+    )
+      .filter(([key]) => Boolean(filters[key]))
+      .map(([key, label]) => ({ label, change: { [key]: "" } })),
+    ...(filters.q ? [{ label: `Kata kunci: ${filters.q}`, change: { q: "" } }] : []),
+  ];
+
   return (
-    <main id="main-content" tabIndex={-1} className="page-shell">
+    <main id="main-content" tabIndex={-1} className="page-shell explore-page">
       <div className="page-intro directory-intro">
         <p className="directory-crumb">
           <a href="/">Beranda</a> / Jelajahi bisnis
@@ -117,86 +124,258 @@ function Directory() {
         <h1>
           Temukan bisnis <em>untuk Anda.</em>
         </h1>
-        <p>
-          Jelajahi bisnis yang dijual di Indonesia. Lihat detail dan harga yang diminta, lalu bicara
-          langsung dengan pemilik.
-        </p>
+        <p>Jelajahi bisnis akuisisi yang tersedia. Informasi dan angka berasal dari pemilik.</p>
       </div>
       <div className="directory-layout">
-        <search className="filter-panel" aria-label="Filter bisnis">
+        <search className="filter-panel" aria-label="Cari dan filter bisnis">
           <h2>Sesuaikan pencarian</h2>
           <form method="get" action="/explore">
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="category">Kategori</FieldLabel>
-                <NativeSelect id="category" name="category" defaultValue={filters.category}>
-                  <NativeSelectOption value="">Semua kategori</NativeSelectOption>
-                  {data.categories.map((item) => (
-                    <NativeSelectOption key={item.id} value={item.id}>
-                      {item.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="city">Kota/kabupaten</FieldLabel>
-                <NativeSelect id="city" name="city" defaultValue={filters.city}>
-                  <NativeSelectOption value="">Semua kota/kabupaten</NativeSelectOption>
-                  {data.cities.map((item) => (
-                    <NativeSelectOption key={item.id} value={item.id}>
-                      {item.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="minPrice">Harga minimum (Rp)</FieldLabel>
-                <Input
-                  id="minPrice"
-                  name="minPrice"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  step="1"
-                  defaultValue={filters.minPrice}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="maxPrice">Harga maksimum (Rp)</FieldLabel>
-                <Input
-                  id="maxPrice"
-                  name="maxPrice"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  step="1"
-                  defaultValue={filters.maxPrice}
-                />
-              </Field>
-              <div className="flex flex-col gap-2">
-                <Button type="submit">
-                  <SearchIcon aria-hidden="true" data-icon="inline-start" />
-                  Terapkan filter
-                </Button>
-                <a className={buttonVariants({ variant: "ghost" })} href="/explore">
-                  Hapus filter
-                </a>
-              </div>
-            </FieldGroup>
+            <label className="directory-search-label" htmlFor="q">
+              Cari bisnis
+            </label>
+            <input
+              className="directory-search-input"
+              id="q"
+              name="q"
+              type="search"
+              maxLength={120}
+              placeholder="Nama, industri, lokasi..."
+              defaultValue={filters.q}
+            />
+            <fieldset className="directory-filter-group">
+              <legend>Industri</legend>
+              {data.categories.map((item) => (
+                <label key={item.id}>
+                  <input
+                    id={`category-${item.id}`}
+                    type="checkbox"
+                    name="category"
+                    value={item.id}
+                    defaultChecked={filters.category.includes(item.id)}
+                  />
+                  {item.name}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset className="directory-filter-group">
+              <legend>Kota/kabupaten</legend>
+              {data.cities.map((item) => (
+                <label key={item.id}>
+                  <input
+                    id={`city-${item.id}`}
+                    type="checkbox"
+                    name="city"
+                    value={item.id}
+                    defaultChecked={filters.city.includes(item.id)}
+                  />
+                  {item.name}
+                </label>
+              ))}
+            </fieldset>
+            {data.operatingModels.length > 0 && (
+              <fieldset className="directory-filter-group">
+                <legend>Model operasional</legend>
+                {data.operatingModels.map((value) => (
+                  <label key={value}>
+                    <input
+                      type="checkbox"
+                      name="operatingModel"
+                      value={value}
+                      defaultChecked={filters.operatingModel.includes(value)}
+                    />
+                    {value}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {data.scales.length > 0 && (
+              <fieldset className="directory-filter-group">
+                <legend>Skala usaha</legend>
+                {data.scales.map((value) => (
+                  <label key={value}>
+                    <input
+                      type="checkbox"
+                      name="scale"
+                      value={value}
+                      defaultChecked={filters.scale.includes(value)}
+                    />
+                    {value}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <fieldset className="directory-filter-group">
+              <legend>Harga yang diminta (Rp)</legend>
+              <label htmlFor="minPrice">Minimum</label>
+              <input
+                id="minPrice"
+                name="minPrice"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.minPrice}
+              />
+              <label htmlFor="maxPrice">Maksimum</label>
+              <input
+                id="maxPrice"
+                name="maxPrice"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.maxPrice}
+              />
+            </fieldset>
+            <fieldset className="directory-filter-group">
+              <legend>Omzet bulanan (Rp)</legend>
+              <label htmlFor="minRevenue">Minimum</label>
+              <input
+                id="minRevenue"
+                name="minRevenue"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.minRevenue}
+              />
+              <label htmlFor="maxRevenue">Maksimum</label>
+              <input
+                id="maxRevenue"
+                name="maxRevenue"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.maxRevenue}
+              />
+              <small>Hanya angka bulanan yang dilaporkan pemilik.</small>
+            </fieldset>
+            <fieldset className="directory-filter-group">
+              <legend>Laba bersih bulanan (Rp)</legend>
+              <label htmlFor="minProfit">Minimum</label>
+              <input
+                id="minProfit"
+                name="minProfit"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.minProfit}
+              />
+              <label htmlFor="maxProfit">Maksimum</label>
+              <input
+                id="maxProfit"
+                name="maxProfit"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                defaultValue={filters.maxProfit}
+              />
+            </fieldset>
+            <fieldset className="directory-filter-group">
+              <legend>Usia usaha (tahun)</legend>
+              <label htmlFor="minAge">Minimum</label>
+              <input
+                id="minAge"
+                name="minAge"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="999"
+                step="1"
+                defaultValue={filters.minAge}
+              />
+              <label htmlFor="maxAge">Maksimum</label>
+              <input
+                id="maxAge"
+                name="maxAge"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="999"
+                step="1"
+                defaultValue={filters.maxAge}
+              />
+            </fieldset>
+            <input type="hidden" name="sort" value={filters.sort} />
+            <input type="hidden" name="view" value={filters.view} />
+            <div className="flex flex-col gap-2">
+              <button className={buttonVariants()} type="submit">
+                <SearchIcon aria-hidden="true" data-icon="inline-start" />
+                Terapkan filter
+              </button>
+              <a className={buttonVariants({ variant: "ghost" })} href="/explore">
+                Hapus filter
+              </a>
+            </div>
           </form>
         </search>
         <section aria-labelledby="results-heading" className="directory-results min-w-0">
           <div className="results-heading">
-            <h2 id="results-heading">Bisnis yang tersedia</h2>
-            <p className="muted-copy">
-              {new Intl.NumberFormat("id-ID").format(data.listings.length)} bisnis ditemukan
-            </p>
+            <div>
+              <h2 id="results-heading">Bisnis yang tersedia</h2>
+              <p className="muted-copy" role="status" aria-live="polite">
+                {new Intl.NumberFormat("id-ID").format(data.listings.length)} bisnis ditemukan
+              </p>
+            </div>
+            <div className="directory-toolbar" aria-label="Urutkan dan ubah tampilan">
+              <span>Urutkan:</span>
+              {(
+                [
+                  ["name-asc", "Nama"],
+                  ["price-asc", "Harga terendah"],
+                  ["price-desc", "Harga tertinggi"],
+                  ["profit-desc", "Laba bulanan"],
+                ] as const
+              ).map(([sort, label]) => (
+                <a
+                  key={sort}
+                  aria-current={filters.sort === sort ? "page" : undefined}
+                  href={hrefWith(filters, { sort })}
+                >
+                  {label}
+                </a>
+              ))}
+              <a
+                className={filters.view === "grid" ? "directory-view active" : "directory-view"}
+                aria-label="Tampilan grid"
+                aria-current={filters.view === "grid" ? "page" : undefined}
+                href={hrefWith(filters, { view: "grid" })}
+              >
+                Grid
+              </a>
+              <a
+                className={filters.view === "list" ? "directory-view active" : "directory-view"}
+                aria-label="Tampilan daftar"
+                aria-current={filters.view === "list" ? "page" : undefined}
+                href={hrefWith(filters, { view: "list" })}
+              >
+                Daftar
+              </a>
+            </div>
           </div>
+          {chips.length > 0 && (
+            <div className="active-filters" aria-label="Filter aktif">
+              {chips.map(({ label, change }, index) => (
+                <span className="filter-chip" key={`${label}-${index}`}>
+                  {label}{" "}
+                  <a href={hrefWith(filters, change)} aria-label={`Hapus filter ${label}`}>
+                    ×
+                  </a>
+                </span>
+              ))}
+              <a className="clear-filters" href="/explore">
+                Hapus semua
+              </a>
+            </div>
+          )}
           {data.listings.length === 0 ? (
             <Empty className="border">
               <EmptyHeader>
-                <EmptyTitle>Tidak ada bisnis yang sesuai dengan filter.</EmptyTitle>
-                <EmptyDescription>Coba kategori, kota, atau rentang harga lain.</EmptyDescription>
+                <EmptyTitle>Tidak ada bisnis yang sesuai.</EmptyTitle>
+                <EmptyDescription>Coba kata kunci atau filter lain.</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <a className={buttonVariants({ variant: "outline" })} href="/explore">
@@ -205,7 +384,7 @@ function Directory() {
               </EmptyContent>
             </Empty>
           ) : (
-            <ul className="listing-grid">
+            <ul className={`listing-grid ${filters.view === "list" ? "directory-list-view" : ""}`}>
               {data.listings.map((listing, index) => (
                 <li key={listing.id} className="listing-card">
                   <a href={`/listings/${listing.id}`}>
@@ -241,6 +420,23 @@ function Directory() {
                         <p className="muted-copy">Harga yang diminta pemilik</p>
                         <p className="price">
                           Rp {new Intl.NumberFormat("id-ID").format(BigInt(listing.asking_price))}
+                        </p>
+                        <p className="listing-facts">
+                          {[listing.operating_model, listing.business_scale]
+                            .filter(Boolean)
+                            .join(" · ") || "Rincian operasional tidak tersedia"}
+                        </p>
+                        <p className="listing-facts">
+                          Omzet bulanan:{" "}
+                          {listing.monthly_revenue_amount === null
+                            ? "Tidak disediakan"
+                            : `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(listing.monthly_revenue_amount))}`}
+                        </p>
+                        <p className="listing-facts">
+                          Laba bersih bulanan:{" "}
+                          {listing.monthly_net_profit_amount === null
+                            ? "Tidak disediakan"
+                            : `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(listing.monthly_net_profit_amount))}`}
                         </p>
                       </CardContent>
                       <CardFooter>

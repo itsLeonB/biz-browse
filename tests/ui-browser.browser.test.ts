@@ -47,6 +47,8 @@ const directory = {
   ],
   categories: [{ id: "2", name: "Kuliner" }],
   cities: [{ id: "2", name: "Bandung" }],
+  operatingModels: ["Dikelola pemilik"],
+  scales: ["Satu outlet"],
 };
 
 test("pages reflow, expose named controls, and pass axe with fixture data", async ({ page }) => {
@@ -154,13 +156,18 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const pageErrors: string[] = [];
+  let currentPage = "";
+  page.on("pageerror", (error) => pageErrors.push(error.stack ?? error.message));
   const retry = async (fn: () => Promise<unknown>) => {
     for (let i = 0; i < 100; i++) {
       const value = await fn().catch(() => null);
       if (value) return value;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw new Error("Browser did not reach expected state");
+    throw new Error(
+      `${currentPage}: browser did not reach expected state${pageErrors.length ? `: ${pageErrors.join("; ")}` : ""}`,
+    );
   };
   try {
     const address = server.address();
@@ -179,6 +186,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "exploreError",
       "notFound",
     ]) {
+      currentPage = name;
+      pageErrors.length = 0;
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() => evaluate("!!document.querySelector('main h1')"));
       if (name === "admin")
@@ -200,9 +209,18 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await search.getByLabel("Kota/kabupaten").selectOption("2");
         await search.getByRole("button", { name: "Cari bisnis" }).click();
         assert.equal(new URL(page.url()).pathname, "/explore");
-        assert.equal(new URL(page.url()).search, "?category=2&city=2");
+        assert.equal(new URL(page.url()).search, "?q=&category=2&city=2");
         await page.goBack();
         await retry(() => evaluate("!!document.querySelector('main h1')"));
+      }
+      if (name === "directory") {
+        const search = page.locator('form[action="/explore"]');
+        await search.getByLabel("Cari bisnis").fill("Warung");
+        await search.getByRole("checkbox", { name: "Kuliner" }).check();
+        await search.getByRole("button", { name: "Terapkan filter" }).click();
+        assert.equal(new URL(page.url()).searchParams.get("q"), "Warung");
+        assert.deepEqual(new URL(page.url()).searchParams.getAll("category"), ["2"]);
+        await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
       }
       if (name === "detail") {
         await page.getByRole("heading", { name: "Tentang usaha ini" }).waitFor();
@@ -234,6 +252,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.setViewportSize({ width, height: 900 });
         if ((name === "home" || name === "directory" || name === "profile") && width !== 320) {
           await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });
+        }
+        if (name === "directory" && width !== 320) {
+          await page.screenshot({ path: `/tmp/issue25-explore-${width}.png`, fullPage: true });
         }
         if (name === "detail" && width !== 320) {
           await page.screenshot({ path: `/tmp/issue24-detail-${width}.png`, fullPage: true });

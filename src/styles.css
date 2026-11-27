@@ -486,6 +486,129 @@
   }
 }
 
+.directory-filter-group {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  margin-block: 1rem;
+  padding: 0;
+  border: 0;
+}
+.directory-filter-group legend {
+  margin-block-end: 0.5rem;
+  font-weight: 700;
+}
+.directory-filter-group > label:not([for]) {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 2.5rem;
+}
+.directory-filter-group input[type="checkbox"] {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  flex: none;
+  accent-color: #315a43;
+}
+.directory-filter-group input:not([type="checkbox"]) {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #767676;
+  border-radius: 0.5rem;
+  background: white;
+  font: inherit;
+  font-size: max(1rem, 1em);
+}
+.directory-search-label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 700;
+}
+.directory-search-input {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #767676;
+  border-radius: 0.5rem;
+  background: white;
+  font: inherit;
+  font-size: max(1rem, 1em);
+}
+.directory-toolbar,
+.active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.directory-toolbar a,
+.filter-chip,
+.clear-filters {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: white;
+  color: var(--foreground);
+}
+.directory-toolbar a[aria-current="page"],
+.directory-view.active {
+  background: #e6eee3;
+  border-color: #315a43;
+  font-weight: 700;
+}
+.filter-chip {
+  gap: 0.5rem;
+  background: #edf6ef;
+}
+.filter-chip a {
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.active-filters {
+  margin-block-end: 1rem;
+}
+.listing-facts {
+  margin-block: 0.4rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.directory-list-view {
+  grid-template-columns: 1fr;
+}
+.directory-list-view > li > a > [data-slot="card"] {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+.directory-list-view .listing-photo,
+.directory-list-view .photo-placeholder {
+  grid-row: span 4;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 12rem;
+}
+@media (max-width: 40rem) {
+  .home-shell {
+    padding-inline: 0.875rem;
+  }
+  .directory-list-view > li > a > [data-slot="card"] {
+    grid-template-columns: 1fr;
+  }
+  .directory-list-view .listing-photo,
+  .directory-list-view .photo-placeholder {
+    grid-row: auto;
+    min-block-size: 0;
+  }
+  .directory-toolbar {
+    inline-size: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

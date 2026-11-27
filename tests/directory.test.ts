@@ -68,6 +68,64 @@ test(
   },
 );
 
+test(
+  "acquisition search filters and sort use published stored listing data",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const database = process.env.TEST_DATABASE_URL;
+    assert.ok(database, "Set TEST_DATABASE_URL to the isolated fixture database");
+    const sql = postgres(database, { max: 1 });
+    const idA = randomUUID();
+    const idB = randomUUID();
+    const idLegacy = randomUUID();
+    try {
+      await sql`
+        INSERT INTO listings (
+          id, business_name, description, asking_price, whatsapp, category_id, city_id,
+          published, operating_model, business_scale, district, business_age_years,
+          staff_count, monthly_revenue_amount, monthly_net_profit_amount,
+          revenue_amount, revenue_period, revenue_meaning
+        ) VALUES
+          (${idA}, 'Kedai Uji Alpha', 'Kopi spesial', 300000000, '628111111111', 2, 2,
+            true, 'Offline', 'Mikro', 'Bandung Utara', 5, 4, 80000000, 12000000, NULL, '', ''),
+          (${idB}, 'Kedai Uji Beta', 'Kopi dan roti', 200000000, '628222222222', 2, 2,
+            true, 'Hybrid', 'Menengah', 'Bandung Selatan', 8, 7, 120000000, 25000000, NULL, '', ''),
+          (${idLegacy}, 'Usaha Data Periode Lama', 'Catatan lama', 400000000, '628333333333', 2, 2,
+            true, '', '', '', NULL, NULL, NULL, NULL, 500000000, 'annual', 'annual')
+      `;
+
+      const filtered = await fetch(
+        `${base}/explore?q=roti&category=2&city=2&operatingModel=Hybrid&scale=Menengah&minRevenue=100000000&minProfit=20000000&minAge=7`,
+      );
+      assert.equal(filtered.status, 200);
+      const filteredHtml = await filtered.text();
+      assert.match(filteredHtml, /Kedai Uji Beta/);
+      assert.doesNotMatch(filteredHtml, /Kedai Uji Alpha/);
+
+      const monthlyOnly = await (await fetch(`${base}/explore?minRevenue=1`)).text();
+      assert.doesNotMatch(monthlyOnly, /Usaha Data Periode Lama/);
+
+      const sorted = await (await fetch(`${base}/explore?sort=price-asc`)).text();
+      const sortedNames = [
+        "Warung Mawar Uji",
+        "Kedai Uji Beta",
+        "Salon Melati Uji",
+        "Kedai Uji Alpha",
+      ].map((name) => sorted.indexOf(name));
+      assert.deepEqual(
+        sortedNames,
+        [...sortedNames].sort((a, b) => a - b),
+      );
+    } finally {
+      try {
+        await sql`DELETE FROM listings WHERE id IN (${idA}, ${idB}, ${idLegacy})`;
+      } finally {
+        await sql.end();
+      }
+    }
+  },
+);
+
 test("invalid filters do not return unfiltered listings", async () => {
   for (const query of [
     "?category=abc",
