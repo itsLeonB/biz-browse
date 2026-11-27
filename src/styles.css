@@ -1015,6 +1015,40 @@
 .detail-public-email {
   overflow-wrap: anywhere;
 }
+.detail-enquiry {
+  display: grid;
+  gap: 0.7rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--border);
+}
+.detail-enquiry form {
+  display: grid;
+  gap: 0.45rem;
+}
+.detail-enquiry input,
+.detail-enquiry textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--foreground);
+  font: inherit;
+  font-size: max(1rem, 1em);
+}
+.detail-enquiry textarea {
+  resize: vertical;
+}
+.detail-enquiry-actions {
+  display: grid;
+  gap: 0.65rem;
+}
+.detail-enquiry :focus-visible {
+  outline: 3px solid #315a43;
+  outline-offset: 2px;
+}
 @media (max-width: 48rem) {
   .detail-v5 {
     padding-inline: 0.875rem;
