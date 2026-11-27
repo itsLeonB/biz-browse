@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { ArrowLeftIcon, MapPinIcon, MessageCircleIcon, InfoIcon } from "lucide-react";
+import { FavoriteButton } from "@/components/favorite-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/listings/$listingId")({
 });
 function Listing() {
   const listing = Route.useLoaderData();
+  const { listingId } = Route.useParams();
   const money = (value: string) => `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value))}`;
   return (
     <main id="main-content" tabIndex={-1} className="page-shell">
@@ -105,6 +107,7 @@ function Listing() {
             <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
             Hubungi melalui WhatsApp
           </a>
+          <FavoriteButton id={listingId} name={listing.business_name} />
           <Alert role="note">
             <InfoIcon aria-hidden="true" />
             <AlertTitle>Sebelum menghubungi pemilik</AlertTitle>

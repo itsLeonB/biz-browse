@@ -2,6 +2,7 @@ import { UserButton } from "@clerk/tanstack-react-start";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SavedListings } from "@/components/saved-listings";
 
 export const Route = createFileRoute("/profile")({ component: Profile });
 
@@ -98,14 +99,7 @@ function Profile() {
             </Button>
           </div>
           {active === "buyer" ? (
-            <section className="profile-panel">
-              <h2>Profil pembeli</h2>
-              <h3>Listing tersimpan</h3>
-              <p>Belum ada listing tersimpan.</p>
-              <h3>Pencarian tersimpan</h3>
-              <p>Belum ada pencarian tersimpan.</p>
-              <a href="/explore">Jelajahi bisnis</a>
-            </section>
+            <SavedListings />
           ) : (
             <section className="profile-panel">
               <h2>Profil penjual</h2>

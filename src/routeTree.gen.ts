@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
+import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
 import { Route as ListingsListingIdRouteImport } from './routes/listings.$listingId'
@@ -45,6 +46,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
   id: '/api/drafts',
   path: '/api/drafts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFavoritesRoute = ApiFavoritesRouteImport.update({
+  id: '/api/favorites',
+  path: '/api/favorites',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPhotosRoute = ApiPhotosRouteImport.update({
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/profile'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
     | '/listings/$listingId'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/profile'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
     | '/listings/$listingId'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/profile'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
     | '/listings/$listingId'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   ExploreRoute: typeof ExploreRoute
   ProfileRoute: typeof ProfileRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
+  ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
   ApiProfileRoute: typeof ApiProfileRoute
   ListingsListingIdRoute: typeof ListingsListingIdRoute
@@ -220,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/api/drafts'
       fullPath: '/api/drafts'
       preLoaderRoute: typeof ApiDraftsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/favorites': {
+      id: '/api/favorites'
+      path: '/api/favorites'
+      fullPath: '/api/favorites'
+      preLoaderRoute: typeof ApiFavoritesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/photos': {
@@ -306,6 +326,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExploreRoute: ExploreRoute,
   ProfileRoute: ProfileRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
+  ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,
   ApiProfileRoute: ApiProfileRoute,
   ListingsListingIdRoute: ListingsListingIdRoute,

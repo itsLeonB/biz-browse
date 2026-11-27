@@ -72,6 +72,42 @@ test("profiles require sign-in and cannot grant admin access", async () => {
   assert.deepEqual(await (await fetch(profile, { headers })).json(), { active: "buyer" });
 });
 
+test("favorites belong to the authenticated account", async () => {
+  const url = `${base}/api/favorites`;
+  const id = "10000000-0000-4000-8000-000000000001";
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(url, { method: "POST" })).status, 401);
+  if (!authenticated) return;
+  const first = await httpAuthHeaders(outsider);
+  const second = await httpAuthHeaders(admin1);
+  const write = (headers: Record<string, string>, saved: boolean) =>
+    fetch(url, {
+      method: "POST",
+      headers: { ...headers, Origin: new URL(base).origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ id, saved }),
+    });
+  assert.equal((await write(first, true)).status, 200);
+  assert.equal((await write(first, true)).status, 200);
+  assert.ok(
+    ((await (await fetch(url, { headers: first })).json()) as { id: string }[]).some(
+      (x) => x.id === id,
+    ),
+  );
+  assert.ok(
+    !((await (await fetch(url, { headers: second })).json()) as { id: string }[]).some(
+      (x) => x.id === id,
+    ),
+  );
+  assert.equal((await write(second, false)).status, 200);
+  assert.ok(
+    ((await (await fetch(url, { headers: first })).json()) as { id: string }[]).some(
+      (x) => x.id === id,
+    ),
+  );
+  assert.equal((await write(first, false)).status, 200);
+  assert.equal((await write(first, false)).status, 200);
+});
+
 test("signed-out visitors cannot access draft photos", async () => {
   const photos = `${base}/api/photos`;
   assert.equal((await fetch(`${photos}?listing=00000000-0000-4000-8000-000000000000`)).status, 403);

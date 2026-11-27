@@ -81,7 +81,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
               ? 'export default "/styles.css";'
               : args.path.includes("router")
                 ? `export const createRootRoute=o=>o;
-                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>({})});
+                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>({}),useParams:()=>({listingId:window.listing.id})});
                     export const redirect=()=>{}; export const notFound=()=>{};
                     export const HeadContent=()=>React.createElement('link',{rel:'stylesheet',href:'/styles.css'});
                     export const Outlet=()=>null; export const Scripts=()=>null;
@@ -113,6 +113,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/axe.js") {
       res.setHeader("Content-Type", "text/javascript");
       res.end(axe);
+    } else if (req.url === "/api/favorites") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify([listing]));
     } else if (req.url === "/api/profile") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ active: "buyer" }));
@@ -181,7 +184,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.keyboard.press("Enter");
         await page.getByRole("heading", { name: "Profil penjual", level: 2 }).waitFor();
         await page.getByRole("button", { name: "Pembeli" }).click();
-        await page.getByRole("heading", { name: "Profil pembeli", level: 2 }).waitFor();
+        await page.getByRole("heading", { name: "Listing tersimpan", level: 2 }).waitFor();
+        await page.getByRole("link", { name: /Warung Mawar Uji/ }).waitFor();
+        await page.getByRole("button", { name: "Hapus Warung Mawar Uji" }).waitFor();
       }
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
       if (name === "home") {
