@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as SellRouteImport } from './routes/sell'
 import { Route as ApiComparisonRouteImport } from './routes/api.comparison'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
@@ -48,6 +49,11 @@ const ExploreRoute = ExploreRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SellRoute = SellRouteImport.update({
+  id: '/sell',
+  path: '/sell',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiComparisonRoute = ApiComparisonRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
@@ -215,6 +227,7 @@ export interface RootRouteChildren {
   CompareRoute: typeof CompareRoute
   ExploreRoute: typeof ExploreRoute
   ProfileRoute: typeof ProfileRoute
+  SellRoute: typeof SellRoute
   ApiComparisonRoute: typeof ApiComparisonRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
   ApiFavoritesRoute: typeof ApiFavoritesRoute
@@ -259,6 +272,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sell': {
+      id: '/sell'
+      path: '/sell'
+      fullPath: '/sell'
+      preLoaderRoute: typeof SellRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/comparison': {
@@ -366,6 +386,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRoute: CompareRoute,
   ExploreRoute: ExploreRoute,
   ProfileRoute: ProfileRoute,
+  SellRoute: SellRoute,
   ApiComparisonRoute: ApiComparisonRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
   ApiFavoritesRoute: ApiFavoritesRoute,
