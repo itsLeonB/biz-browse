@@ -69,7 +69,7 @@ function Sell() {
     void (async () => {
       try {
         const response = await fetch("/api/drafts", { cache: "no-store" });
-        if (response.status === 401) {
+        if (response.status === 401 || response.status === 403) {
           setMessage("Masuk untuk menyimpan draf.");
           return;
         }
@@ -129,6 +129,51 @@ function Sell() {
       setBusy(false);
     }
   }
+  async function submit() {
+    if (busy || !data) return;
+    setBusy(true);
+    setMessage("Mengirim pengajuan untuk ditinjau…");
+    try {
+      const saved = await fetch("/api/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, id: value("id"), sellerOwned: true }),
+      });
+      if (saved.status === 401 || saved.status === 403)
+        throw new Error("Sesi berakhir. Masuk kembali, lalu simpan dan kirim ulang.");
+      if (!saved.ok)
+        throw new Error(
+          saved.status === 409
+            ? "Pengajuan ini sudah dikirim atau tidak dapat diedit. Muat ulang status."
+            : "Draf tidak dapat disimpan. Perubahan tetap ada; coba lagi.",
+        );
+      const { id } = (await saved.json()) as { id: string };
+      const response = await fetch(`/api/drafts/${id}/submit`, { method: "POST" });
+      if (response.status === 400)
+        throw new Error(
+          "Belum lengkap: isi semua rincian wajib dan tambahkan minimal satu foto bisnis asli.",
+        );
+      if (response.status === 401 || response.status === 403)
+        throw new Error("Sesi berakhir. Masuk kembali, lalu kirim ulang pengajuan.");
+      if (!response.ok)
+        throw new Error(
+          "Status pengajuan berubah. Muat ulang halaman untuk melihat status terbaru.",
+        );
+      setDraft((current) => ({ ...current, id, review_status: "pending", review_reason: null }));
+      setDirty(false);
+      setMessage("Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.");
+      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      if (refreshed.ok) setData((await refreshed.json()) as Data);
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Pengajuan tidak terkirim. Perubahan tetap ada; coba lagi.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function upload(file?: File) {
     if (!file || !value("id")) {
       setMessage("Simpan draf sebelum mengunggah foto.");
@@ -142,7 +187,7 @@ function Sell() {
         headers: { "Content-Type": file.type, "X-Listing-Id": value("id") },
         body: file,
       });
-      if (response.status === 401)
+      if (response.status === 401 || response.status === 403)
         throw new Error("Sesi berakhir. Masuk kembali untuk mengunggah foto.");
       if (!response.ok)
         throw new Error("Foto gagal diunggah. Gunakan JPEG, PNG, atau WebP hingga 5 MB.");
@@ -205,6 +250,16 @@ function Sell() {
           </p>
         </div>
       </header>
+      {draft.review_status === "pending" && (
+        <p className="status-line" role="status">
+          Pengajuan menunggu tinjauan admin. Anda tidak dapat mengubahnya sampai dikembalikan.
+        </p>
+      )}
+      {draft.review_status === "returned" && draft.review_reason && (
+        <p className="status-line" role="status">
+          Alasan admin: {String(draft.review_reason)}
+        </p>
+      )}
       {data && (
         <label className="block max-w-full">
           Draf tersimpan
@@ -227,7 +282,14 @@ function Sell() {
             <option value="">Draf baru</option>
             {data.listings.map((item) => (
               <option key={String(item.id)} value={String(item.id)}>
-                {String(item.business_name || "Draf tanpa judul")}
+                {String(item.business_name || "Draf tanpa judul")} —{" "}
+                {item.review_status === "pending"
+                  ? "Menunggu tinjauan"
+                  : item.review_status === "returned"
+                    ? "Dikembalikan"
+                    : item.published
+                      ? "Publik"
+                      : "Draf pribadi"}
               </option>
             ))}
           </select>
@@ -251,7 +313,7 @@ function Sell() {
         className="editor mt-6"
       >
         {step === 0 && (
-          <fieldset>
+          <fieldset disabled={draft.review_status === "pending"}>
             <legend tabIndex={-1}>Informasi akuisisi</legend>
             {fields.slice(0, 5).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -288,7 +350,7 @@ function Sell() {
           </fieldset>
         )}
         {step === 1 && (
-          <fieldset>
+          <fieldset disabled={draft.review_status === "pending"}>
             <legend tabIndex={-1}>Lokasi, harga, dan rincian</legend>
             {fields.slice(5, 14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -329,7 +391,7 @@ function Sell() {
           </fieldset>
         )}
         {step === 2 && (
-          <fieldset>
+          <fieldset disabled={draft.review_status === "pending"}>
             <legend tabIndex={-1}>Kontak dan foto</legend>
             {fields.slice(14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -479,7 +541,10 @@ function Sell() {
                 ? `Belum siap ditinjau: ${missing.length ? `${missing.length} informasi wajib belum diisi` : invalid.length ? invalid.join(" ") : "tambahkan foto bisnis"}.`
                 : "Siap untuk ditinjau admin setelah alur pengajuan tersedia."}
             </p>
-            <p>Pengajuan belum tersedia. Simpan draf untuk melanjutkan nanti.</p>
+            <p>
+              Persetujuan admin menilai kesiapan untuk tampil; bukan verifikasi identitas,
+              kepemilikan, atau angka keuangan.
+            </p>
           </section>
         )}
         <div className="flex flex-wrap gap-3 mt-6">
@@ -496,9 +561,17 @@ function Sell() {
               Lanjut
             </Button>
           )}
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || draft.review_status === "pending"}>
             {busy ? "Menyimpan…" : "Simpan draf"}
           </Button>
+          {step === 3 &&
+            [undefined, "draft", "returned"].includes(
+              draft.review_status as string | undefined,
+            ) && (
+              <Button type="button" disabled={busy} onClick={() => void submit()}>
+                {busy ? "Mengirim…" : "Kirim untuk ditinjau"}
+              </Button>
+            )}
         </div>
       </form>
       <p role="status">{message}</p>

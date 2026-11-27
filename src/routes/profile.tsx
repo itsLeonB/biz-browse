@@ -13,7 +13,14 @@ function Profile() {
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sellerDrafts, setSellerDrafts] = useState<
-    { id: string; business_name: string; published: boolean }[] | null
+    | {
+        id: string;
+        business_name: string;
+        published: boolean;
+        review_status: string;
+        review_reason: string | null;
+      }[]
+    | null
   >(null);
   async function load() {
     setStatus("");
@@ -39,7 +46,13 @@ function Profile() {
       .then(async (response) => {
         if (response.ok) {
           const data = (await response.json()) as {
-            listings: { id: string; business_name: string; published: boolean }[];
+            listings: {
+              id: string;
+              business_name: string;
+              published: boolean;
+              review_status: string;
+              review_reason: string | null;
+            }[];
           };
           setSellerDrafts(data.listings);
         }
@@ -132,7 +145,14 @@ function Profile() {
                       <a href={`/sell?listing=${encodeURIComponent(listing.id)}`}>
                         {listing.business_name || "Draf tanpa judul"}
                       </a>{" "}
-                      — {listing.published ? "Publik" : "Draf pribadi"}
+                      —{" "}
+                      {listing.review_status === "pending"
+                        ? "Menunggu tinjauan"
+                        : listing.review_status === "returned"
+                          ? `Dikembalikan: ${listing.review_reason || "lihat alasan admin"}`
+                          : listing.published
+                            ? "Publik"
+                            : "Draf pribadi"}
                     </li>
                   ))}
                 </ul>

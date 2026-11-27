@@ -61,7 +61,7 @@ const fields = [
   ["profit_period", "Periode laba"],
   ["profit_meaning", "Arti laba"],
 ];
-function Photos({ listingId }: { listingId: string }) {
+function Photos({ listingId, readOnly = false }: { listingId: string; readOnly?: boolean }) {
   const [photos, setPhotos] = useState<{ id: string }[]>([]);
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -142,43 +142,50 @@ function Photos({ listingId }: { listingId: string }) {
               height="300"
               loading="lazy"
             />
-            <Button
-              variant="outline"
-              type="button"
-              aria-label={`Hapus foto ${index + 1}`}
-              onClick={() => remove(photo.id)}
-            >
-              <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-              Hapus foto
-            </Button>
+            {!readOnly && (
+              <Button
+                variant="outline"
+                type="button"
+                aria-label={`Hapus foto ${index + 1}`}
+                onClick={() => remove(photo.id)}
+              >
+                <Trash2Icon aria-hidden="true" data-icon="inline-start" />
+                Hapus foto
+              </Button>
+            )}
           </li>
         ))}
       </ul>
-      <form onSubmit={upload} aria-labelledby="photos-heading">
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="photo">Pilih foto JPEG, PNG, atau WebP (maks. 5 MB)</FieldLabel>
-            <Input
-              id="photo"
-              name="photo"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              required
-            />
-            <FieldDescription>
-              Gunakan foto yang pemilik izinkan untuk ditampilkan kepada publik.
-            </FieldDescription>
-          </Field>
-          <Button className="self-start" type="submit" disabled={uploading}>
-            {uploading ? (
-              <Spinner aria-hidden="true" data-icon="inline-start" />
-            ) : (
-              <UploadIcon aria-hidden="true" data-icon="inline-start" />
-            )}
-            Unggah foto
-          </Button>
-        </FieldGroup>
-      </form>
+      {!readOnly && (
+        <form onSubmit={upload} aria-labelledby="photos-heading">
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="photo">Pilih foto JPEG, PNG, atau WebP (maks. 5 MB)</FieldLabel>
+              <Input
+                id="photo"
+                name="photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                required
+              />
+              <FieldDescription>
+                Gunakan foto yang pemilik izinkan untuk ditampilkan kepada publik.
+              </FieldDescription>
+            </Field>
+            <Button className="self-start" type="submit" disabled={uploading}>
+              {uploading ? (
+                <Spinner aria-hidden="true" data-icon="inline-start" />
+              ) : (
+                <UploadIcon aria-hidden="true" data-icon="inline-start" />
+              )}
+              Unggah foto
+            </Button>
+          </FieldGroup>
+        </form>
+      )}
+      {readOnly && (
+        <p className="muted-copy">Foto tidak dapat diubah selama pengajuan menunggu tinjauan.</p>
+      )}
       <p className="status-line mt-3" role="status">
         {message}
       </p>
@@ -190,6 +197,7 @@ function Admin() {
   const [data, setData] = useState<Data | null>(null);
   const [draft, setDraft] = useState<Draft>({ id: "" });
   const [status, setStatus] = useState("");
+  const [reviewReason, setReviewReason] = useState("");
   const [formVersion, setFormVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -203,7 +211,14 @@ function Admin() {
     setRefreshFailed(false);
     setDraft((current) => {
       const listing = next.listings.find((item) => item.id === current.id);
-      return listing ? { ...current, published: listing.published } : current;
+      return listing
+        ? {
+            ...current,
+            published: listing.published,
+            review_status: listing.review_status,
+            review_reason: listing.review_reason,
+          }
+        : current;
     });
   }
   async function refresh(success: string | (() => string)) {
@@ -274,6 +289,29 @@ function Admin() {
       setStatus(
         "Tidak dapat menerbitkan. Lengkapi nama, kategori, kota, deskripsi, isi dan pengecualian harga, harga, nomor WhatsApp, dan foto. Isi periode dan arti untuk setiap angka keuangan.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function review(action: "approve" | "return") {
+    if (busy || !draft.id) return;
+    setBusy(true);
+    setStatus(action === "approve" ? "Menyetujui pengajuan…" : "Mengembalikan pengajuan…");
+    try {
+      const response = await fetch(`/api/drafts/${draft.id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, reason: reviewReason }),
+      });
+      if (!response.ok) throw new Error();
+      setReviewReason("");
+      await refresh(
+        action === "approve"
+          ? "Listing disetujui dan kini publik."
+          : "Listing dikembalikan kepada penjual.",
+      );
+    } catch {
+      setStatus("Perubahan tinjauan tidak tersimpan. Muat ulang status lalu coba lagi.");
     } finally {
       setBusy(false);
     }
@@ -370,7 +408,13 @@ function Admin() {
                       <span className="sr-only">{item.published ? "(publik)" : "(pribadi)"}</span>
                     </span>
                     <Badge aria-hidden="true" variant={item.published ? "default" : "outline"}>
-                      {item.published ? "Publik" : "Pribadi"}
+                      {item.review_status === "pending"
+                        ? "Menunggu tinjauan"
+                        : item.review_status === "returned"
+                          ? "Dikembalikan"
+                          : item.published
+                            ? "Publik"
+                            : "Draf pribadi"}
                     </Badge>
                   </button>
                 </li>
@@ -382,9 +426,27 @@ function Admin() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2>{draft.id ? "Edit listing" : "Draf baru"}</h2>
             <Badge variant="outline">
-              {dirty ? "Perubahan belum tersimpan" : draft.published ? "Publik" : "Draf pribadi"}
+              {dirty
+                ? "Perubahan belum tersimpan"
+                : draft.review_status === "pending"
+                  ? "Menunggu tinjauan"
+                  : draft.review_status === "returned"
+                    ? "Dikembalikan"
+                    : draft.published
+                      ? "Publik"
+                      : "Draf pribadi"}
             </Badge>
           </div>
+          {draft.review_status === "pending" && (
+            <Alert role="note">
+              <InfoIcon aria-hidden="true" />
+              <AlertTitle>Pengajuan penjual menunggu tinjauan</AlertTitle>
+              <AlertDescription>
+                Periksa semua rincian dan foto. Persetujuan berarti siap ditampilkan, bukan
+                verifikasi kepemilikan atau angka keuangan.
+              </AlertDescription>
+            </Alert>
+          )}
           <form
             onSubmit={save}
             onInput={() => {
@@ -492,7 +554,7 @@ function Admin() {
                 </FieldGroup>
               </FieldSet>
               <div className="editor-actions">
-                <Button type="submit" disabled={busy || !data}>
+                <Button type="submit" disabled={busy || !data || draft.review_status === "pending"}>
                   {busy ? (
                     <Spinner aria-hidden="true" data-icon="inline-start" />
                   ) : (
@@ -505,9 +567,51 @@ function Admin() {
             </FieldGroup>
           </form>
           {typeof draft.id === "string" && draft.id && (
-            <Photos key={draft.id} listingId={draft.id} />
+            <Photos
+              key={draft.id}
+              listingId={draft.id}
+              readOnly={draft.review_status === "pending"}
+            />
           )}
-          {draft.id && (
+          {draft.id && draft.review_status === "pending" && (
+            <section
+              className="editor-section flex flex-col gap-4"
+              aria-labelledby="review-heading"
+            >
+              <h2 id="review-heading">Tinjauan pengajuan</h2>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="return-reason">
+                    Alasan pengembalian kepada penjual
+                  </FieldLabel>
+                  <Textarea
+                    id="return-reason"
+                    value={reviewReason}
+                    maxLength={2000}
+                    onChange={(event) => setReviewReason(event.target.value)}
+                  />
+                </Field>
+                <div className="editor-actions">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || !reviewReason.trim()}
+                    onClick={() => void review("return")}
+                  >
+                    Kembalikan dengan alasan
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={busy || dirty || refreshFailed}
+                    onClick={() => void review("approve")}
+                  >
+                    Setujui dan terbitkan
+                  </Button>
+                </div>
+              </FieldGroup>
+            </section>
+          )}
+          {draft.id && draft.review_status !== "pending" && (
             <section className="flex flex-col gap-4" aria-labelledby="publication-heading">
               <h2 id="publication-heading">Publikasi</h2>
               <div className="editor-actions">
