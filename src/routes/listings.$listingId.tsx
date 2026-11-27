@@ -11,6 +11,7 @@ import {
   UsersIcon,
   CalendarDaysIcon,
 } from "lucide-react";
+import { FavoriteButton } from "@/components/favorite-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/listings/$listingId")({
 });
 function Listing() {
   const listing = Route.useLoaderData();
+  const { listingId } = Route.useParams();
   const money = (value: string) => `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value))}`;
   const metric = (label: string, value: string | null, detail: string) => (
     <div className="detail-metric">
@@ -173,6 +175,7 @@ function Listing() {
               <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
               Hubungi melalui WhatsApp
             </a>
+            <FavoriteButton id={listingId} name={listing.business_name} />
             {listing.public_email && (
               <p className="detail-public-email">Email publik: {listing.public_email}</p>
             )}

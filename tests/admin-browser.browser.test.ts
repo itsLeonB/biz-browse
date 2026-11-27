@@ -104,6 +104,21 @@ test("admin saves a draft and reopens its saved fields after reload", async ({ p
     await retry(async () => (await fetch(`${base}/api/drafts`)).status === 403, "test app", 300);
     await page.goto(base);
     await clerkTesting.signIn({ page, emailAddress: email });
+    await page.goto(`${base}/explore`);
+    await page.getByRole("button", { name: "Simpan Warung Mawar Uji" }).click();
+    await expect(page.getByRole("button", { name: "Hapus Warung Mawar Uji" })).toBeVisible();
+    await page.goto(`${base}/profile`);
+    await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Listing tersimpan", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Penjual" }).click();
+    await expect(page.getByRole("heading", { name: "Profil penjual", level: 2 })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Profil penjual", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Pembeli" }).click();
+    await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Hapus Warung Mawar Uji" }).click();
+    await expect(page.getByText("Belum ada listing tersimpan.")).toBeVisible();
     await page.goto(`${base}/admin`);
     await expect(page.locator("#business_name")).toBeVisible({
       timeout: 30_000,
