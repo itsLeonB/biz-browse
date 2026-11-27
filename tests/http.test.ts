@@ -77,7 +77,10 @@ test("profiles require sign-in and cannot grant admin access", async () => {
   assert.equal((await write("seller")).status, 200);
   assert.deepEqual(await (await fetch(profile, { headers })).json(), { active: "seller" });
   assert.deepEqual(await (await fetch(profile, { headers: otherHeaders })).json(), otherBefore);
-  assert.equal((await fetch(endpoint, { headers })).status, 403);
+  const sellerDrafts = await fetch(endpoint, { headers });
+  assert.equal(sellerDrafts.status, 200);
+  const profileDrafts = (await sellerDrafts.json()) as { listings: unknown[] };
+  assert.deepEqual(profileDrafts.listings, []);
   assert.equal((await write("buyer")).status, 200);
   assert.deepEqual(await (await fetch(profile, { headers })).json(), { active: "buyer" });
 });
@@ -133,8 +136,8 @@ test("named searches are account-owned and reject invalid criteria", async () =>
     });
   const criteria = {
     q: "warung",
-    category: ["1"],
-    city: ["1"],
+    category: ["2"],
+    city: ["2"],
     operatingModel: [],
     scale: [],
     minPrice: "",
@@ -166,6 +169,15 @@ test("named searches are account-owned and reject invalid criteria", async () =>
       })
     ).status,
     403,
+  );
+  assert.equal(
+    (
+      await write(first, "POST", {
+        name: "Kategori lama",
+        criteria: { ...criteria, category: ["1"], city: ["1"] },
+      })
+    ).status,
+    400,
   );
   const created = await write(first, "POST", { name: "Cari warung", criteria });
   assert.equal(created.status, 200);
@@ -249,8 +261,11 @@ test(
     assert.equal(stored.sale_reason, "Pindah kota");
     assert.equal(stored.monthly_revenue_amount, null);
     assert.equal(stored.public_email_approved, false);
-    assert.equal((await fetch(endpoint, { headers: await httpAuthHeaders(outsider) })).status, 403);
-    assert.equal((await save(outsider, { ...draft, id, business_name: "Tidak sah" })).status, 403);
+    response = await fetch(endpoint, { headers: await httpAuthHeaders(outsider) });
+    assert.equal(response.status, 200);
+    const sellerDrafts = (await response.json()) as { listings: { id: string }[] };
+    assert.ok(!sellerDrafts.listings.some((listing) => listing.id === id));
+    assert.equal((await save(outsider, { ...draft, id, business_name: "Tidak sah" })).status, 404);
     response = await save(admin2, { ...draft, id, business_name: "Kedai diperbarui" });
     assert.equal(response.status, 200);
     response = await fetch(endpoint, { headers: await httpAuthHeaders(admin1) });

@@ -312,9 +312,24 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.getByText("Lokasi, harga, dan rincian", { exact: true }).waitFor();
         assert.match(await page.evaluate("document.activeElement.textContent"), /Lokasi, harga/);
         await page.screenshot({ path: "/tmp/issue30-sell-step2-390.png", fullPage: true });
+        await page.getByLabel("Harga yang diminta (IDR)").fill("123456789012345678");
         await page.getByRole("button", { name: "Lanjut" }).click();
         await page.getByText("Kontak dan foto", { exact: true }).waitFor();
         await page.screenshot({ path: "/tmp/issue30-sell-step3-390.png", fullPage: true });
+        await page.getByRole("button", { name: "Lanjut" }).click();
+        await page.getByRole("heading", { name: "Pratinjau dan kesiapan" }).waitFor();
+        await expect(
+          page.getByText("Harga yang diminta: Rp 123.456.789.012.345.678"),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "2. Lokasi dan harga" }).click();
+        await page.getByLabel("Harga yang diminta (IDR)").fill("not-an-amount");
+        await page.getByRole("button", { name: "Lanjut" }).click();
+        await page.getByRole("button", { name: "Lanjut" }).click();
+        await page.getByRole("heading", { name: "Pratinjau dan kesiapan" }).waitFor();
+        await expect(page.getByText("Harga yang diminta: Harga tidak valid")).toBeVisible();
+        await page.getByRole("button", { name: "2. Lokasi dan harga" }).click();
+        await page.getByLabel("Harga yang diminta (IDR)").fill("123456789012345678");
+        await page.getByRole("button", { name: "Lanjut" }).click();
         await page.getByRole("button", { name: "Lanjut" }).click();
         await page.getByRole("heading", { name: "Pratinjau dan kesiapan" }).waitFor();
         await expect(
@@ -337,6 +352,13 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           await page.setViewportSize({ width, height: 900 });
           await page.screenshot({ path: `/tmp/issue30-sell-preview-${width}.png`, fullPage: true });
         }
+      }
+      if (name === "invalid") {
+        await expect(page.getByText("Filter tidak valid")).toBeVisible();
+        await expect(page.getByRole("link", { name: "hapus semua filter" })).toHaveAttribute(
+          "href",
+          "/explore",
+        );
       }
       if (name === "profile") {
         const seller = page.getByRole("button", { name: "Penjual" });
@@ -562,6 +584,25 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         "Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))",
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
+      if (name === "home") {
+        const session = await page.context().newCDPSession(page);
+        await session.send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+        });
+        assert.equal(
+          await evaluate("getComputedStyle(document.querySelector('.site-header')).backdropFilter"),
+          "none",
+          "site header uses an opaque surface for reduced transparency",
+        );
+        assert.equal(
+          await evaluate(
+            "getComputedStyle(document.querySelector('.site-header')).backgroundColor",
+          ),
+          "rgb(249, 251, 246)",
+        );
+        await session.detach();
+      }
       if (name === "admin") {
         await evaluate("document.querySelector('form button[type=submit]').click()");
         await retry(() => evaluate("!!document.querySelector('[data-slot=spinner]')"));

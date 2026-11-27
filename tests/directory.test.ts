@@ -6,38 +6,42 @@ import postgres from "postgres";
 const base = process.env.TEST_BASE_URL;
 assert.ok(base, "Set TEST_BASE_URL to the isolated test app; see README.md");
 
-test("directory shows only public listing cards and filters them on the server", async () => {
-  const cases: [string, string[]][] = [
-    ["", ["Warung Mawar Uji", "Salon Melati Uji"]],
-    ["?category=2", ["Warung Mawar Uji"]],
-    ["?city=3", ["Salon Melati Uji"]],
-    ["?minPrice=150000000", ["Salon Melati Uji"]],
-    ["?maxPrice=100000000", ["Warung Mawar Uji"]],
-    ["?maxPrice=999999999999999999", ["Warung Mawar Uji", "Salon Melati Uji"]],
-    ["?category=2&city=2&minPrice=100000000&maxPrice=100000000", ["Warung Mawar Uji"]],
-    ["?category=2&city=3", []],
-    ["?category=9223372036854775807", []],
-  ];
-  for (const [query, expected] of cases) {
-    const response: Response = await fetch(`${base}/explore${query}`);
-    assert.equal(response.status, 200, query);
-    const html = await response.text();
-    for (const name of ["Warung Mawar Uji", "Salon Melati Uji"]) {
-      assert.equal(html.includes(name), expected.includes(name), `${query}: ${name}`);
+test(
+  "directory shows only public listing cards and filters them on the server",
+  { timeout: 20_000 },
+  async () => {
+    const cases: [string, string[]][] = [
+      ["", ["Warung Mawar Uji", "Salon Melati Uji"]],
+      ["?category=2", ["Warung Mawar Uji"]],
+      ["?city=3", ["Salon Melati Uji"]],
+      ["?minPrice=150000000", ["Salon Melati Uji"]],
+      ["?maxPrice=100000000", ["Warung Mawar Uji"]],
+      ["?maxPrice=999999999999999999", ["Warung Mawar Uji", "Salon Melati Uji"]],
+      ["?category=2&city=2&minPrice=100000000&maxPrice=100000000", ["Warung Mawar Uji"]],
+      ["?category=2&city=3", []],
+      ["?category=9223372036854775807", []],
+    ];
+    for (const [query, expected] of cases) {
+      const response: Response = await fetch(`${base}/explore${query}`);
+      assert.equal(response.status, 200, query);
+      const html = await response.text();
+      for (const name of ["Warung Mawar Uji", "Salon Melati Uji"]) {
+        assert.equal(html.includes(name), expected.includes(name), `${query}: ${name}`);
+      }
+      assert.doesNotMatch(
+        html,
+        /Warung Draf Rahasia|Warung Ditarik Rahasia|Alamat rahasia|Deskripsi rahasia|62812345670|30000000-0000/,
+      );
+      if (!expected.length) assert.match(html, /tidak ada bisnis/i);
     }
-    assert.doesNotMatch(
-      html,
-      /Warung Draf Rahasia|Warung Ditarik Rahasia|Alamat rahasia|Deskripsi rahasia|62812345670|30000000-0000/,
-    );
-    if (!expected.length) assert.match(html, /tidak ada bisnis/i);
-  }
-  const html = await (await fetch(`${base}/explore`)).text();
-  assert.match(html, /Kuliner Uji/);
-  assert.match(html, /Bandung Uji/);
-  assert.match(html, /100\.000\.000/);
-  assert.match(html, /\/api\/photos\/20000000-0000-4000-8000-000000000001/);
-  assert.match(html, /\/listings\/10000000-0000-4000-8000-000000000001/);
-});
+    const html = await (await fetch(`${base}/explore`)).text();
+    assert.match(html, /Kuliner Uji/);
+    assert.match(html, /Bandung Uji/);
+    assert.match(html, /100\.000\.000/);
+    assert.match(html, /\/api\/photos\/20000000-0000-4000-8000-000000000001/);
+    assert.match(html, /\/listings\/10000000-0000-4000-8000-000000000001/);
+  },
+);
 
 test(
   "directory reads current published data without rebuilding",
@@ -152,14 +156,21 @@ test(
   },
 );
 
-test("invalid filters do not return unfiltered listings", async () => {
+test("invalid filters keep their URL and render recovery instead of redirecting", async () => {
   for (const query of [
     "?category=abc",
     "?city=-1",
     "?minPrice=-1",
     "?maxPrice=1000000000000000000",
   ]) {
-    const html = await (await fetch(`${base}/explore${query}`)).text();
+    const response: Response = await fetch(`${base}/explore${query}`, { redirect: "manual" });
+    assert.equal(
+      response.status,
+      200,
+      `${query}; unexpected redirect to ${response.headers.get("location")}`,
+    );
+    assert.equal(new URL(response.url).search, query);
+    const html = await response.text();
     assert.match(html, /Filter tidak valid/i, query);
     assert.doesNotMatch(html, /Warung Mawar Uji|Salon Melati Uji/, query);
   }

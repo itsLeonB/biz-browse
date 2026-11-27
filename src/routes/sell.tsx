@@ -262,16 +262,21 @@ function Sell() {
     ...(value("whatsapp") && !/^[1-9]\d{7,14}$/.test(value("whatsapp"))
       ? ["Nomor WhatsApp harus memakai kode negara dan 8–15 digit."]
       : []),
-    ...(value("public_email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("public_email"))
+    ...(value("public_email") &&
+    (value("public_email").length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("public_email")))
       ? ["Alamat email belum valid."]
       : []),
-    ...([
-      "business_age_years",
-      "staff_count",
-      "monthly_revenue_amount",
-      "monthly_net_profit_amount",
-    ].some((name) => value(name) && !/^\d+$/.test(value(name)))
-      ? ["Usia, jumlah staf, dan angka bulanan harus berupa angka non-negatif."]
+    ...(value("business_age_years") && !/^\d{1,3}$/.test(value("business_age_years"))
+      ? ["Usia usaha harus berupa angka 0–999."]
+      : []),
+    ...(value("staff_count") && !/^\d{1,6}$/.test(value("staff_count"))
+      ? ["Jumlah staf harus berupa angka hingga enam digit."]
+      : []),
+    ...(["monthly_revenue_amount", "monthly_net_profit_amount"].some(
+      (name) => value(name) && !/^\d{1,18}$/.test(value(name)),
+    )
+      ? ["Angka bulanan harus berupa bilangan IDR hingga 18 digit."]
       : []),
   ];
   return (
@@ -498,7 +503,9 @@ function Sell() {
             <p>
               Harga yang diminta:{" "}
               {value("asking_price")
-                ? `Rp ${new Intl.NumberFormat("id-ID").format(Number(value("asking_price")))}`
+                ? /^[1-9]\d{7,17}$/.test(value("asking_price"))
+                  ? `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value("asking_price")))}`
+                  : "Harga tidak valid"
                 : "Belum diisi"}
             </p>
             <p>{value("description") || "Deskripsi belum diisi"}</p>

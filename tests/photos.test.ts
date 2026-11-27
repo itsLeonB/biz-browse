@@ -68,7 +68,11 @@ test(
         },
         body,
       });
-    assert.equal((await upload(outsider, png)).status, 403);
+    assert.equal((await upload(outsider, png)).status, 404);
+    response = await fetch(`${base}/api/photos?listing=${listing}`, {
+      headers: await httpAuthHeaders(admin1),
+    });
+    assert.deepEqual(await response.json(), [], "denied upload did not add a photo");
     assert.equal((await upload(admin1, "bad")).status, 400);
     assert.equal(
       (await upload(admin1, png, "image/png", "00000000-0000-4000-8000-000000000000")).status,
