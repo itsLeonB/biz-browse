@@ -24,7 +24,10 @@ test.beforeAll(async () => {
   await clerkSetup({ secretKey: secret, publishableKey: publishable, dotenv: false });
 });
 
-test("admin saves a draft and reopens its saved fields after reload", async ({ page }) => {
+test("admin and seller save drafts and reopen their fields after reload", async ({
+  page,
+  browser,
+}) => {
   test.setTimeout(600_000);
   const dir = await mkdtemp(join(tmpdir(), "admin-browser-"));
   const project = `admin-browser-${randomBytes(6).toString("hex")}`;
@@ -92,6 +95,8 @@ test("admin saves a draft and reopens its saved fields after reload", async ({ p
     for (const address of [email, `admin-${randomUUID()}+clerk_test@example.com`]) {
       userIds.push(await users.create(address, password));
     }
+    const sellerEmail = `seller-${randomUUID()}+clerk_test@example.com`;
+    await users.create(sellerEmail, password);
     await writeFile(
       join(dir, "dev.vars"),
       `DATABASE_URL=postgres://directory_test:local_test_only@db:5432/directory_test\nCLERK_SECRET_KEY=${secret}\nVITE_CLERK_PUBLISHABLE_KEY=${publishable}\nADMIN_USER_IDS=${userIds.join(",")}\n`,
@@ -144,6 +149,48 @@ test("admin saves a draft and reopens its saved fields after reload", async ({ p
       await Promise.all(["category", "city"].map((id) => page.locator(`#${id}`).inputValue())),
       selected,
     );
+    const sellerPage = await browser.newPage();
+    try {
+      await sellerPage.goto(base);
+      await clerkTesting.signIn({ page: sellerPage, emailAddress: sellerEmail });
+      await sellerPage.goto(`${base}/sell`);
+      await sellerPage.getByLabel("Model operasional").fill("Dikelola pemilik");
+      await sellerPage.getByLabel("Skala bisnis").fill("Satu outlet");
+      await sellerPage.getByLabel("Judul listing").fill("Draf seller tahan reload");
+      await sellerPage.getByLabel("Deskripsi bisnis").fill("Usaha yang dikelola pemilik.");
+      await sellerPage.getByLabel("Industri").selectOption({ index: 1 });
+      await sellerPage.getByRole("button", { name: "Lanjut" }).click();
+      await sellerPage.getByLabel("Kota").selectOption({ index: 1 });
+      await sellerPage.getByLabel("Kecamatan").fill("Coblong");
+      await sellerPage.getByLabel("Usia bisnis (tahun)").fill("4");
+      await sellerPage.getByLabel("Jumlah staf").fill("2");
+      await sellerPage.getByLabel("Harga yang diminta (IDR)").fill("100000000");
+      await sellerPage.getByLabel("Aset yang termasuk dalam harga").fill("Peralatan");
+      await sellerPage.getByLabel("Alasan penjualan").fill("Pindah kota");
+      await sellerPage.getByRole("button", { name: "Lanjut" }).click();
+      await sellerPage
+        .getByLabel("WhatsApp pemilik (kode negara dan angka saja)")
+        .fill("628123456789");
+      await sellerPage.getByRole("button", { name: "Simpan draf" }).click();
+      await expect(sellerPage.getByText("Draf tersimpan.")).toBeVisible();
+      await sellerPage.locator('input[type="file"]').setInputFiles({
+        name: "seller.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmWQAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+      await expect(sellerPage.getByText("Foto tersimpan.")).toBeVisible();
+      await sellerPage.reload();
+      await expect(sellerPage.getByLabel("Judul listing")).toHaveValue("Draf seller tahan reload");
+      await expect(
+        sellerPage.getByLabel("WhatsApp pemilik (kode negara dan angka saja)"),
+      ).toHaveValue("628123456789");
+      await expect(sellerPage.getByAltText("Foto bisnis")).toBeVisible();
+    } finally {
+      await sellerPage.close();
+    }
   } finally {
     const failures = [];
     if (composeStarted) {

@@ -63,8 +63,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as admin} from './src/routes/admin.tsx';
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
           import {Route as profile} from './src/routes/profile.tsx';
+          import {Route as sell} from './src/routes/sell.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({home,directory,detail,admin,signIn,profile,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -101,7 +102,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
                       export const SignIn=()=>React.createElement('p',null,'Formulir masuk disediakan oleh Clerk.');`
                   : args.path.includes("start")
                     ? "export const createServerFn=()=>({validator(){return this},handler(){return this}});"
-                    : "export const isAdmin=()=>true;",
+                    : "export const isAdmin=()=>true; export const isSignedIn=()=>true;",
             loader: "js",
             resolveDir: process.cwd(),
           }));
@@ -173,6 +174,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "admin",
       "signIn",
       "profile",
+      "sell",
       "empty",
       "invalid",
       "homeError",
@@ -183,6 +185,27 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       await retry(() => evaluate("!!document.querySelector('main h1')"));
       if (name === "admin")
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
+      if (name === "sell") {
+        await page.getByRole("heading", { name: "Siapkan penawaran bisnis" }).waitFor();
+        await page.getByText("Informasi akuisisi", { exact: true }).waitFor();
+        await page.setViewportSize({ width: 390, height: 900 });
+        await page.screenshot({ path: "/tmp/issue30-sell-step1-390.png", fullPage: true });
+        const nextStep = page.getByRole("button", { name: "Lanjut" });
+        await nextStep.focus();
+        await page.keyboard.press("Enter");
+        await page.getByText("Lokasi, harga, dan rincian", { exact: true }).waitFor();
+        assert.match(await page.evaluate("document.activeElement.textContent"), /Lokasi, harga/);
+        await page.screenshot({ path: "/tmp/issue30-sell-step2-390.png", fullPage: true });
+        await page.getByRole("button", { name: "Lanjut" }).click();
+        await page.getByText("Kontak dan foto", { exact: true }).waitFor();
+        await page.screenshot({ path: "/tmp/issue30-sell-step3-390.png", fullPage: true });
+        await page.getByRole("button", { name: "Lanjut" }).click();
+        await page.getByRole("heading", { name: "Pratinjau dan kesiapan" }).waitFor();
+        for (const width of [390, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.screenshot({ path: `/tmp/issue30-sell-preview-${width}.png`, fullPage: true });
+        }
+      }
       if (name === "profile") {
         const seller = page.getByRole("button", { name: "Penjual" });
         await seller.focus();
@@ -230,7 +253,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         );
         await page.keyboard.press("Enter");
       }
-      for (const width of name === "detail" ? [320, 390, 768, 1440] : [390, 768, 1440]) {
+      for (const width of name === "detail" || name === "sell"
+        ? [320, 390, 768, 1440]
+        : [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         if ((name === "home" || name === "directory" || name === "profile") && width !== 320) {
           await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });

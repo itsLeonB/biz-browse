@@ -6,7 +6,7 @@ function db() {
   return postgres(process.env.DATABASE_URL, { max: 1 });
 }
 
-export async function listPhotos(listingId: string) {
+export async function listPhotos(listingId: string, userId?: string, admin = false) {
   const sql = db();
   try {
     const pending =
@@ -20,17 +20,29 @@ export async function listPhotos(listingId: string) {
         console.error("Pending photo deletion failed", error);
       }
     }
+    const allowed = admin
+      ? await sql`SELECT id FROM listings WHERE id = ${listingId}`
+      : await sql`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""}`;
+    if (!allowed.length) return null;
     return await sql`SELECT id FROM listing_photos WHERE listing_id = ${listingId} ORDER BY created_at, id`;
   } finally {
     await sql.end();
   }
 }
 
-export async function uploadPhoto(listingId: string, bytes: Uint8Array, contentType: string) {
+export async function uploadPhoto(
+  listingId: string,
+  bytes: Uint8Array,
+  contentType: string,
+  userId?: string,
+  admin = false,
+) {
   const sql = db();
   const key = crypto.randomUUID();
   try {
-    const listing = await sql`SELECT id FROM listings WHERE id = ${listingId}`;
+    const listing = admin
+      ? await sql`SELECT id FROM listings WHERE id = ${listingId}`
+      : await sql`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} AND NOT published`;
     if (!listing.length) return null;
     await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
     try {
@@ -46,11 +58,11 @@ export async function uploadPhoto(listingId: string, bytes: Uint8Array, contentT
   }
 }
 
-export async function readPhoto(id: string, admin: boolean) {
+export async function readPhoto(id: string, admin: boolean, userId?: string) {
   const sql = db();
   try {
     const rows =
-      await sql`SELECT p.object_key, p.content_type FROM listing_photos p JOIN listings l ON l.id = p.listing_id WHERE p.id = ${id} AND (${admin} OR l.published)`;
+      await sql`SELECT p.object_key, p.content_type FROM listing_photos p JOIN listings l ON l.id = p.listing_id WHERE p.id = ${id} AND (${admin} OR l.published OR l.owner_user_id = ${userId ?? ""})`;
     if (!rows.length) return null;
     const object = await env.PHOTOS.get(rows[0].object_key);
     if (!object) return null;
@@ -60,14 +72,15 @@ export async function readPhoto(id: string, admin: boolean) {
   }
 }
 
-export async function deletePhoto(id: string) {
+export async function deletePhoto(id: string, userId?: string, admin = false) {
   const sql = db();
   try {
     const result = await sql.begin(async (tx) => {
       const rows =
-        await tx`SELECT l.id, l.published FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} FOR UPDATE OF l`;
+        await tx`SELECT l.id, l.published FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} AND (${admin} OR l.owner_user_id = ${userId ?? ""}) FOR UPDATE OF l`;
       const target = rows.length ? await tx`SELECT id FROM listing_photos WHERE id = ${id}` : [];
       if (!target.length) {
+        if (!admin) return null;
         const pending =
           await tx`SELECT object_key FROM pending_photo_deletions WHERE photo_id = ${id}`;
         return pending[0]?.object_key ?? null;

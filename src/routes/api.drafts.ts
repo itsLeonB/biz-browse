@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { auth } from "@clerk/tanstack-react-start/server";
 import { isAdmin } from "../server/auth.server";
 import { draftSchema, getDrafts, saveDraft } from "../server/drafts.server";
 
@@ -6,11 +7,19 @@ export const Route = createFileRoute("/api/drafts")({
   server: {
     handlers: {
       GET: async () => {
-        if (!(await isAdmin())) return new Response("Forbidden", { status: 403 });
-        return Response.json(await getDrafts(), { headers: { "Cache-Control": "no-store" } });
+        const admin = await isAdmin();
+        const { isAuthenticated, userId } = await auth();
+        if (!admin && (!isAuthenticated || !userId))
+          return new Response("Forbidden", { status: 403 });
+        return Response.json(await getDrafts(admin ? undefined : userId!), {
+          headers: { "Cache-Control": "no-store" },
+        });
       },
       POST: async ({ request }) => {
-        if (!(await isAdmin())) return new Response("Forbidden", { status: 403 });
+        const admin = await isAdmin();
+        const { isAuthenticated, userId } = await auth();
+        if (!admin && (!isAuthenticated || !userId))
+          return new Response("Forbidden", { status: 403 });
         if (
           request.headers.get("origin") !== new URL(request.url).origin ||
           !request.headers.get("content-type")?.startsWith("application/json")
@@ -24,7 +33,12 @@ export const Route = createFileRoute("/api/drafts")({
         }
         const result = draftSchema.safeParse(body);
         if (!result.success) return new Response("Invalid draft", { status: 400 });
-        const saved = await saveDraft(result.data);
+        const sellerOwned =
+          typeof body === "object" &&
+          body !== null &&
+          "sellerOwned" in body &&
+          body.sellerOwned === true;
+        const saved = await saveDraft(result.data, admin && !sellerOwned ? undefined : userId!);
         return saved.status === 200
           ? Response.json({ id: saved.id }, { headers: { "Cache-Control": "no-store" } })
           : new Response(saved.status === 400 ? "Incomplete listing" : "Not found", {

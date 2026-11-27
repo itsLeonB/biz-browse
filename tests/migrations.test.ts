@@ -79,6 +79,52 @@ test(
 );
 
 test(
+  "seller ownership migration leaves legacy listings unowned and reverses on an isolated schema",
+  { skip: !url, timeout: 30000 },
+  async () => {
+    assert.ok(url);
+    const schema = `seller_ownership_${process.pid}_${Date.now()}`;
+    const dir = await mkdtemp(join(tmpdir(), "seller-ownership-migration-"));
+    const sql = postgres(url, { max: 1 });
+    const env = { ...process.env, DATABASE_URL: url };
+    const args = [
+      "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+      "up",
+      "--migrations-dir",
+      dir,
+      "--schema",
+      schema,
+      "--create-schema",
+    ];
+    try {
+      await copyFile("db/1794983015408_initial.sql", join(dir, "001_initial.sql"));
+      await exec(process.execPath, args, { env, timeout: 10000 });
+      const legacy = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name) VALUES ('Legacy admin listing') RETURNING id`,
+      );
+      await copyFile("db/1795771800000_seller-draft-ownership.sql", join(dir, "002_owner.sql"));
+      await exec(process.execPath, args, { env, timeout: 10000 });
+      const owner = await sql.unsafe(
+        `SELECT owner_user_id FROM "${schema}".listings WHERE id = '${legacy[0].id}'`,
+      );
+      assert.equal(owner[0].owner_user_id, null);
+      await sql.unsafe(
+        `UPDATE "${schema}".listings SET owner_user_id = 'seller-test' WHERE id = '${legacy[0].id}'`,
+      );
+      await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env, timeout: 10000 });
+      const column = await sql.unsafe(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = '${schema}' AND table_name = 'listings' AND column_name = 'owner_user_id'`,
+      );
+      assert.equal(column.length, 0);
+    } finally {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await sql.end();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   "migrations install once, roll back failures, and reject concurrent runs",
   { skip: !url, timeout: 30000 },
   async () => {
