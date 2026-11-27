@@ -403,6 +403,7 @@ function Directory() {
               name="name"
               maxLength={80}
               required
+              disabled={!hydrated}
               value={searchName}
               onChange={(event) => setSearchName(event.target.value)}
             />

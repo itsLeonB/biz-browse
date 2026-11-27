@@ -112,9 +112,9 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     await page.goto(`${base}/explore?q=Warung&sort=price-asc&view=list`);
     await expect(page.getByRole("heading", { name: "Bisnis yang tersedia" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
-    await page.getByLabel("Simpan pencarian ini").fill("Peluang Warung");
     const saveSearchButton = page.getByRole("button", { name: "Simpan pencarian" });
     await expect(saveSearchButton).toBeEnabled();
+    await page.getByLabel("Simpan pencarian ini").fill("Peluang Warung");
     const formValid = await page
       .locator(".save-search-form")
       .evaluate((form) => (form as HTMLFormElement).checkValidity());
