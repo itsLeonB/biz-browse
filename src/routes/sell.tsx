@@ -1,0 +1,507 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+
+const requireSellerAccount = createServerFn().handler(async () => {
+  const { isSignedIn } = await import("../server/auth.server");
+  if (!(await isSignedIn())) throw redirect({ href: "/sign-in?redirect_url=%2Fsell" });
+});
+export const Route = createFileRoute("/sell")({
+  beforeLoad: () => requireSellerAccount(),
+  component: Sell,
+});
+
+type Draft = Record<string, string | boolean | null>;
+type Data = {
+  listings: Draft[];
+  categories: { id: string; name: string }[];
+  cities: { id: string; name: string }[];
+};
+const steps = ["Informasi bisnis", "Lokasi dan harga", "Kontak dan foto", "Pratinjau"];
+const fields = [
+  ["operating_model", "Model operasional"],
+  ["business_scale", "Skala bisnis"],
+  ["business_name", "Judul listing"],
+  ["description", "Deskripsi bisnis"],
+  ["category_id", "Industri"],
+  ["city_id", "Kota"],
+  ["district", "Kecamatan"],
+  ["business_age_years", "Usia bisnis (tahun, opsional)"],
+  ["staff_count", "Jumlah staf (opsional)"],
+  ["asking_price", "Harga yang diminta (IDR)"],
+  ["price_includes", "Aset yang termasuk dalam harga"],
+  ["sale_reason", "Alasan penjualan (opsional)"],
+  ["monthly_revenue_amount", "Pendapatan per bulan (IDR, opsional)"],
+  ["monthly_net_profit_amount", "Laba bersih per bulan (IDR, opsional)"],
+  ["whatsapp", "WhatsApp pemilik (kode negara dan angka saja)"],
+  ["public_email", "Email publik (opsional)"],
+] as const;
+const blank = Object.fromEntries(fields.map(([name]) => [name, ""])) as Draft;
+function makeBlankDraft(): Draft {
+  return {
+    ...blank,
+    id: "",
+    address: "",
+    price_excludes: "",
+    revenue_amount: "",
+    revenue_period: "",
+    revenue_meaning: "",
+    profit_amount: "",
+    profit_period: "",
+    profit_meaning: "",
+    public_email_approved: false,
+  };
+}
+function Sell() {
+  const [data, setData] = useState<Data | null>(null);
+  const [draft, setDraft] = useState<Draft>(makeBlankDraft);
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [message, setMessage] = useState("Memuat draf…");
+  const [photos, setPhotos] = useState<{ id: string }[]>([]);
+  const stepContent = useRef<HTMLFormElement>(null);
+  const priorStep = useRef(step);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/drafts", { cache: "no-store" });
+        if (response.status === 401) {
+          setMessage("Masuk untuk menyimpan draf.");
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const next = (await response.json()) as Data;
+        setData(next);
+        const selected = new URLSearchParams(location.search).get("listing");
+        const saved = next.listings.find((item) => item.id === selected) ?? next.listings[0];
+        if (saved) {
+          setDraft(saved);
+          await loadPhotos(String(saved.id));
+        }
+        setMessage("");
+      } catch {
+        setMessage("Draf tidak dapat dimuat. Muat ulang halaman untuk mencoba lagi.");
+      }
+    })();
+  }, []);
+  useEffect(() => {
+    if (priorStep.current === step) return;
+    priorStep.current = step;
+    stepContent.current?.querySelector<HTMLElement>("legend, h2")?.focus();
+  }, [step]);
+  async function loadPhotos(id: string) {
+    const response = await fetch(`/api/photos?listing=${encodeURIComponent(id)}`);
+    if (!response.ok) throw new Error();
+    setPhotos((await response.json()) as { id: string }[]);
+  }
+  function value(name: string) {
+    return String(draft[name] ?? "");
+  }
+  async function save(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage("Menyimpan draf…");
+    try {
+      const response = await fetch("/api/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, id: value("id"), sellerOwned: true }),
+      });
+      if (response.status === 401) {
+        setMessage("Sesi berakhir. Masuk kembali, lalu simpan ulang draf.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const saved = (await response.json()) as { id: string };
+      setDraft((current) => ({ ...current, id: saved.id }));
+      setDirty(false);
+      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      if (refreshed.ok) setData((await refreshed.json()) as Data);
+      setMessage("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin.");
+    } catch {
+      setMessage("Draf tidak tersimpan. Perubahan tetap ada; coba simpan lagi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function upload(file?: File) {
+    if (!file || !value("id")) {
+      setMessage("Simpan draf sebelum mengunggah foto.");
+      return;
+    }
+    setBusy(true);
+    setMessage("Mengunggah foto…");
+    try {
+      const response = await fetch("/api/photos", {
+        method: "POST",
+        headers: { "Content-Type": file.type, "X-Listing-Id": value("id") },
+        body: file,
+      });
+      if (response.status === 401)
+        throw new Error("Sesi berakhir. Masuk kembali untuk mengunggah foto.");
+      if (!response.ok)
+        throw new Error("Foto gagal diunggah. Gunakan JPEG, PNG, atau WebP hingga 5 MB.");
+      await loadPhotos(value("id"));
+      setMessage("Foto tersimpan.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Foto gagal diunggah. Coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const missing = fields.filter(
+    ([name]) =>
+      ![
+        "business_age_years",
+        "staff_count",
+        "sale_reason",
+        "monthly_revenue_amount",
+        "monthly_net_profit_amount",
+        "public_email",
+      ].includes(name) && !value(name).trim(),
+  );
+  const invalid = [
+    ...(value("asking_price") && !/^[1-9]\d{7,17}$/.test(value("asking_price"))
+      ? ["Harga harus berupa angka IDR minimal delapan digit."]
+      : []),
+    ...(value("whatsapp") && !/^[1-9]\d{7,14}$/.test(value("whatsapp"))
+      ? ["Nomor WhatsApp harus memakai kode negara dan 8–15 digit."]
+      : []),
+    ...(value("public_email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("public_email"))
+      ? ["Alamat email belum valid."]
+      : []),
+    ...([
+      "business_age_years",
+      "staff_count",
+      "monthly_revenue_amount",
+      "monthly_net_profit_amount",
+    ].some((name) => value(name) && !/^\d+$/.test(value(name)))
+      ? ["Usia, jumlah staf, dan angka bulanan harus berupa angka non-negatif."]
+      : []),
+  ];
+  return (
+    <main id="main-content" tabIndex={-1} className="page-shell">
+      <header className="admin-heading">
+        <div>
+          <p className="eyebrow">PENJUAL</p>
+          <h1>Siapkan penawaran bisnis</h1>
+          <p>
+            Informasi listing dan kontak yang disetujui akan tampil untuk umum setelah ditinjau
+            admin.
+          </p>
+        </div>
+      </header>
+      {data && (
+        <label className="block max-w-full">
+          Draf tersimpan
+          <select
+            className="w-full"
+            aria-label="Pilih draf tersimpan"
+            value={value("id")}
+            onChange={(event) => {
+              if (dirty && !window.confirm("Buang perubahan yang belum tersimpan?")) return;
+              const saved = data.listings.find((item) => item.id === event.target.value);
+              setDraft(saved ?? makeBlankDraft());
+              setPhotos([]);
+              if (saved)
+                void loadPhotos(String(saved.id)).catch(() =>
+                  setMessage("Foto draf tidak dapat dimuat. Coba lagi."),
+                );
+              setDirty(false);
+            }}
+          >
+            <option value="">Draf baru</option>
+            {data.listings.map((item) => (
+              <option key={String(item.id)} value={String(item.id)}>
+                {String(item.business_name || "Draf tanpa judul")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <nav aria-label="Langkah formulir">
+        <ol className="seller-wizard-steps">
+          {steps.map((title, index) => (
+            <li key={title} aria-current={step === index ? "step" : undefined}>
+              <button type="button" onClick={() => setStep(index)}>
+                {index + 1}. {title}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <form
+        ref={stepContent}
+        onSubmit={save}
+        onInput={() => setDirty(true)}
+        className="editor mt-6"
+      >
+        {step === 0 && (
+          <fieldset>
+            <legend tabIndex={-1}>Informasi akuisisi</legend>
+            {fields.slice(0, 5).map(([name, label]) => (
+              <label key={name} className="field-label">
+                {label}
+                {name === "description" ? (
+                  <Textarea
+                    name={name}
+                    value={value(name)}
+                    maxLength={10000}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  />
+                ) : name === "category_id" ? (
+                  <select
+                    name={name}
+                    value={value(name)}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  >
+                    <option value="">Pilih industri</option>
+                    {data?.categories.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    name={name}
+                    value={value(name)}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  />
+                )}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {step === 1 && (
+          <fieldset>
+            <legend tabIndex={-1}>Lokasi, harga, dan rincian</legend>
+            {fields.slice(5, 14).map(([name, label]) => (
+              <label key={name} className="field-label">
+                {label}
+                {name === "city_id" ? (
+                  <select
+                    name={name}
+                    value={value(name)}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  >
+                    <option value="">Pilih kota</option>
+                    {data?.cities.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : name === "price_includes" || name === "sale_reason" ? (
+                  <Textarea
+                    name={name}
+                    value={value(name)}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  />
+                ) : (
+                  <Input
+                    name={name}
+                    inputMode="numeric"
+                    value={value(name)}
+                    onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                  />
+                )}
+              </label>
+            ))}
+            <p>
+              Angka keuangan bulanan bersifat opsional dan dilaporkan pemilik; angka ini belum
+              diverifikasi. Data keuangan lama tetap menyimpan periode dan arti aslinya.
+            </p>
+          </fieldset>
+        )}
+        {step === 2 && (
+          <fieldset>
+            <legend tabIndex={-1}>Kontak dan foto</legend>
+            {fields.slice(14).map(([name, label]) => (
+              <label key={name} className="field-label">
+                {label}
+                <Input
+                  name={name}
+                  type={name === "public_email" ? "email" : "tel"}
+                  value={value(name)}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      [name]: e.target.value,
+                      ...(name === "public_email" ? { public_email_approved: true } : {}),
+                    })
+                  }
+                />
+              </label>
+            ))}
+            <p>
+              Nomor WhatsApp dan email yang Anda setujui akan terlihat publik setelah listing
+              disetujui. Draf tidak bersifat rahasia setelah diterbitkan.
+            </p>
+            <label className="field-label">
+              Foto bisnis (JPEG, PNG, WebP; maks. 5 MB)
+              <Input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={busy || !value("id")}
+                onChange={(e) => void upload(e.currentTarget.files?.[0])}
+              />
+            </label>
+            <ul>
+              {photos.map((photo) => (
+                <li key={photo.id}>
+                  <img src={`/api/photos/${photo.id}`} alt="Foto bisnis" width="160" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      const response = await fetch(`/api/photos/${photo.id}`, { method: "DELETE" });
+                      if (response.ok) {
+                        await loadPhotos(value("id"));
+                        setMessage("Foto dihapus.");
+                      } else setMessage("Foto tidak dapat dihapus. Coba lagi.");
+                    }}
+                  >
+                    Hapus foto
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <p role="status">{photos.length} foto tersimpan.</p>
+          </fieldset>
+        )}
+        {step === 3 && (
+          <section>
+            <h2 tabIndex={-1}>Pratinjau dan kesiapan</h2>
+            <h3>{value("business_name") || "Judul belum diisi"}</h3>
+            <p>
+              {value("district")}
+              {value("district") && ", "}
+              {data?.cities.find((city) => city.id === value("city_id"))?.name ||
+                "Kota belum dipilih"}
+            </p>
+            <p>
+              Harga yang diminta:{" "}
+              {value("asking_price")
+                ? `Rp ${new Intl.NumberFormat("id-ID").format(Number(value("asking_price")))}`
+                : "Belum diisi"}
+            </p>
+            <p>{value("description") || "Deskripsi belum diisi"}</p>
+            <dl>
+              <dt>Model operasional</dt>
+              <dd>{value("operating_model") || "Belum diberikan"}</dd>
+              <dt>Skala bisnis</dt>
+              <dd>{value("business_scale") || "Belum diberikan"}</dd>
+              <dt>Industri</dt>
+              <dd>
+                {data?.categories.find((category) => category.id === value("category_id"))?.name ||
+                  "Belum dipilih"}
+              </dd>
+              <dt>Usia bisnis</dt>
+              <dd>
+                {value("business_age_years")
+                  ? `${value("business_age_years")} tahun`
+                  : "Belum diberikan"}
+              </dd>
+              <dt>Jumlah staf</dt>
+              <dd>{value("staff_count") || "Belum diberikan"}</dd>
+              <dt>Aset yang termasuk</dt>
+              <dd>{value("price_includes") || "Belum diberikan"}</dd>
+              <dt>Alasan penjualan</dt>
+              <dd>{value("sale_reason") || "Belum diberikan"}</dd>
+              <dt>WhatsApp pemilik</dt>
+              <dd>{value("whatsapp") || "Belum diberikan"}</dd>
+              {value("public_email") && (
+                <>
+                  <dt>Email publik</dt>
+                  <dd>{value("public_email")}</dd>
+                </>
+              )}
+            </dl>
+            <p>
+              Pendapatan per bulan:{" "}
+              {value("monthly_revenue_amount")
+                ? `Rp ${value("monthly_revenue_amount")}`
+                : "Tidak diberikan"}
+            </p>
+            <ul className="admin-photos">
+              {photos.map((photo, index) => (
+                <li key={photo.id}>
+                  <img
+                    src={`/api/photos/${photo.id}`}
+                    alt={`Pratinjau foto bisnis ${index + 1}`}
+                    width="400"
+                    height="300"
+                  />
+                </li>
+              ))}
+            </ul>
+            <p>
+              Laba bersih per bulan:{" "}
+              {value("monthly_net_profit_amount")
+                ? `Rp ${value("monthly_net_profit_amount")}`
+                : "Tidak diberikan"}
+            </p>
+            {(value("revenue_amount") || value("profit_amount")) && (
+              <section aria-labelledby="legacy-finance-title">
+                <h3 id="legacy-finance-title">Data keuangan lama</h3>
+                <p>Data ini tetap memakai periode dan arti yang tersimpan.</p>
+                {value("revenue_amount") && (
+                  <p>
+                    Pendapatan: Rp {value("revenue_amount")} · {value("revenue_period")} ·{" "}
+                    {value("revenue_meaning")}
+                  </p>
+                )}
+                {value("profit_amount") && (
+                  <p>
+                    Laba: Rp {value("profit_amount")} · {value("profit_period")} ·{" "}
+                    {value("profit_meaning")}
+                  </p>
+                )}
+              </section>
+            )}
+            <p role="status">
+              {missing.length || invalid.length || !photos.length
+                ? `Belum siap ditinjau: ${missing.length ? `${missing.length} informasi wajib belum diisi` : invalid.length ? invalid.join(" ") : "tambahkan foto bisnis"}.`
+                : "Siap untuk ditinjau admin setelah alur pengajuan tersedia."}
+            </p>
+            <p>Pengajuan belum tersedia. Simpan draf untuk melanjutkan nanti.</p>
+          </section>
+        )}
+        <div className="flex flex-wrap gap-3 mt-6">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={step === 0 || busy}
+            onClick={() => setStep(step - 1)}
+          >
+            Kembali
+          </Button>
+          {step < steps.length - 1 && (
+            <Button type="button" disabled={busy} onClick={() => setStep(step + 1)}>
+              Lanjut
+            </Button>
+          )}
+          <Button type="submit" disabled={busy}>
+            {busy ? "Menyimpan…" : "Simpan draf"}
+          </Button>
+        </div>
+      </form>
+      <p role="status">{message}</p>
+    </main>
+  );
+}

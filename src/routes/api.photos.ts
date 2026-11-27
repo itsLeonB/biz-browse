@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { auth } from "@clerk/tanstack-react-start/server";
 import { isAdmin } from "../server/auth.server";
 import { listPhotos, uploadPhoto } from "../server/photos.server";
 
@@ -10,15 +11,22 @@ export const Route = createFileRoute("/api/photos")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        if (!(await isAdmin())) return new Response("Forbidden", { status: 403 });
+        const admin = await isAdmin();
+        const { isAuthenticated, userId } = await auth();
+        if (!admin && (!isAuthenticated || !userId))
+          return new Response("Forbidden", { status: 403 });
         const listing = uuid.safeParse(new URL(request.url).searchParams.get("listing"));
         if (!listing.success) return new Response("Invalid listing", { status: 400 });
-        return Response.json(await listPhotos(listing.data), {
-          headers: { "Cache-Control": "no-store" },
-        });
+        const photos = await listPhotos(listing.data, userId ?? undefined, admin);
+        return photos
+          ? Response.json(photos, { headers: { "Cache-Control": "no-store" } })
+          : new Response("Not found", { status: 404 });
       },
       POST: async ({ request }) => {
-        if (!(await isAdmin())) return new Response("Forbidden", { status: 403 });
+        const admin = await isAdmin();
+        const { isAuthenticated, userId } = await auth();
+        if (!admin && (!isAuthenticated || !userId))
+          return new Response("Forbidden", { status: 403 });
         if (request.headers.get("origin") !== new URL(request.url).origin)
           return new Response("Forbidden", { status: 403 });
         const listing = uuid.safeParse(request.headers.get("x-listing-id"));
@@ -57,7 +65,7 @@ export const Route = createFileRoute("/api/photos")({
                 String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
                 String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
         if (!valid) return new Response("Invalid photo", { status: 400 });
-        const id = await uploadPhoto(listing.data, bytes, type!);
+        const id = await uploadPhoto(listing.data, bytes, type!, userId ?? undefined, admin);
         return id
           ? Response.json({ id }, { headers: { "Cache-Control": "no-store" } })
           : new Response("Not found", { status: 404 });

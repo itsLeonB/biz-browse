@@ -31,7 +31,7 @@ export async function createHttpTestUsers(
   publishable: string,
 ): Promise<{
   adminUserIds: string;
-  sessionIds: { admin1: string; admin2: string; outsider: string };
+  sessionIds: { admin1: string; admin2: string; outsider: string; seller2: string };
   cleanup(): Promise<void>;
 }> {
   validateKeys(secret, publishable);
@@ -68,12 +68,14 @@ export async function createHttpTestUsers(
     const admin1 = await create("admin1");
     const admin2 = await create("admin2");
     const outsider = await create("outsider");
+    const seller2 = await create("seller2");
     return {
       adminUserIds: `${admin1.userId},${admin2.userId}`,
       sessionIds: {
         admin1: admin1.sessionId,
         admin2: admin2.sessionId,
         outsider: outsider.sessionId,
+        seller2: seller2.sessionId,
       },
       cleanup,
     };

@@ -14,6 +14,9 @@ function Profile() {
   const [status, setStatus] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sellerDrafts, setSellerDrafts] = useState<
+    { id: string; business_name: string; published: boolean }[] | null
+  >(null);
   async function load() {
     setStatus("");
     try {
@@ -32,6 +35,19 @@ function Profile() {
   useEffect(() => {
     void load();
   }, []);
+  useEffect(() => {
+    if (active !== "seller") return;
+    void fetch("/api/drafts", { cache: "no-store" })
+      .then(async (response) => {
+        if (response.ok) {
+          const data = (await response.json()) as {
+            listings: { id: string; business_name: string; published: boolean }[];
+          };
+          setSellerDrafts(data.listings);
+        }
+      })
+      .catch(() => setSellerDrafts([]));
+  }, [active]);
   async function switchProfile(next: Mode) {
     setBusy(true);
     setStatus("");
@@ -126,7 +142,25 @@ function Profile() {
             <section className="profile-panel">
               <h2>Profil penjual</h2>
               <h3>Listing Anda</h3>
-              <p>Belum ada listing penjual.</p>
+              <p>
+                <a href="/sell">Buat atau lanjutkan draf bisnis</a>
+              </p>
+              {sellerDrafts === null ? (
+                <p>Memuat draf Anda…</p>
+              ) : sellerDrafts.length ? (
+                <ul>
+                  {sellerDrafts.map((listing) => (
+                    <li key={listing.id}>
+                      <a href={`/sell?listing=${encodeURIComponent(listing.id)}`}>
+                        {listing.business_name || "Draf tanpa judul"}
+                      </a>{" "}
+                      — {listing.published ? "Publik" : "Draf pribadi"}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Belum ada draf bisnis.</p>
+              )}
             </section>
           )}
         </>

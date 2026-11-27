@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 
 const exec = promisify(execFile);
@@ -25,12 +26,19 @@ test(
       ],
       { env, timeout: 15000 },
     );
+    const previousUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = url;
     const sql = postgres(url, { max: 1 });
+    let categoryId = "";
+    let cityId = "";
+    let listingId = "";
     try {
-      const category =
-        await sql`INSERT INTO categories (name) VALUES ('Storage test') RETURNING id`;
-      const city = await sql`INSERT INTO cities (name) VALUES ('Kota uji') RETURNING id`;
+      const category = await sql`
+        INSERT INTO categories (name) VALUES (${`Storage test ${randomUUID()}`}) RETURNING id`;
+      categoryId = category[0].id;
+      const city = await sql`
+        INSERT INTO cities (name) VALUES (${`Kota uji ${randomUUID()}`}) RETURNING id`;
+      cityId = city[0].id;
       const legacy = await sql`
         INSERT INTO listings (
           business_name, description, asking_price, whatsapp, category_id, city_id,
@@ -41,6 +49,7 @@ test(
           'Mesin dan stok', 'Bangunan', 24000000, 'per kuartal', 'Penjualan kotor',
           7000000, 'per tahun', 'Laba setelah biaya'
         ) RETURNING id`;
+      listingId = legacy[0].id;
       const photo = await sql`
         INSERT INTO listing_photos (listing_id, object_key, content_type)
         VALUES (${legacy[0].id}, gen_random_uuid(), 'image/jpeg') RETURNING id`;
@@ -94,7 +103,18 @@ test(
       await sql`UPDATE listings SET public_email_approved = true WHERE id = ${legacy[0].id}`;
       assert.equal((await getPublicListing(legacy[0].id))?.public_email, "pemilik@example.test");
     } finally {
-      await sql.end();
+      try {
+        if (listingId) {
+          await sql`DELETE FROM listing_photos WHERE listing_id = ${listingId}`;
+          await sql`DELETE FROM listings WHERE id = ${listingId}`;
+        }
+        if (categoryId) await sql`DELETE FROM categories WHERE id = ${categoryId}`;
+        if (cityId) await sql`DELETE FROM cities WHERE id = ${cityId}`;
+      } finally {
+        await sql.end();
+        if (previousUrl === undefined) delete process.env.DATABASE_URL;
+        else process.env.DATABASE_URL = previousUrl;
+      }
     }
   },
 );
