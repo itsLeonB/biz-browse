@@ -321,6 +321,83 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await expect(
         sellerPage.getByRole("heading", { name: "Draf seller tahan reload" }),
       ).toBeVisible();
+      const publicPage = await browser.newPage();
+      try {
+        await sellerPage.goto(`${base}/sell`);
+        await expect(sellerPage.getByLabel("Judul listing")).toHaveValue(
+          "Draf seller tahan reload",
+        );
+        await sellerPage.getByLabel("Judul listing").fill("Revisi seller menunggu persetujuan");
+        await sellerPage.getByRole("button", { name: "Simpan draf" }).click();
+        await expect(
+          sellerPage.getByText("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin."),
+        ).toBeVisible();
+        await publicPage.goto(`${base}/listings/${listingId}`);
+        await expect(
+          publicPage.getByRole("heading", { name: "Draf seller tahan reload" }),
+        ).toBeVisible();
+        await page.goto(`${base}/admin`);
+        await page.getByRole("button", { name: /Revisi seller menunggu persetujuan/ }).click();
+        await page
+          .getByLabel("Alasan pengembalian kepada penjual")
+          .fill("Perjelas deskripsi revisi.");
+        await page.getByRole("button", { name: "Kembalikan dengan alasan" }).click();
+        await expect(
+          page.getByRole("status").filter({ hasText: "Listing dikembalikan kepada penjual." }),
+        ).toBeVisible();
+        await publicPage.reload();
+        await expect(
+          publicPage.getByRole("heading", { name: "Draf seller tahan reload" }),
+        ).toBeVisible();
+        await sellerPage.reload();
+        await expect(
+          sellerPage.getByText("Alasan status: Perjelas deskripsi revisi."),
+        ).toBeVisible();
+        await sellerPage
+          .getByLabel("Deskripsi bisnis")
+          .fill("Rincian revisi untuk usaha yang tetap beroperasi.");
+        await sellerPage.getByRole("button", { name: "Simpan draf" }).click();
+        await expect(
+          sellerPage.getByText("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin."),
+        ).toBeVisible();
+        await page.goto(`${base}/admin`);
+        await page.getByRole("button", { name: /Revisi seller menunggu persetujuan/ }).click();
+        await page.getByRole("button", { name: "Setujui dan terbitkan" }).click();
+        await expect(
+          page.getByRole("status").filter({ hasText: "Listing disetujui dan kini publik." }),
+        ).toBeVisible();
+        await publicPage.reload();
+        await expect(
+          publicPage.getByRole("heading", { name: "Revisi seller menunggu persetujuan" }),
+        ).toBeVisible();
+        await sellerPage.goto(`${base}/sell`);
+        await expect(sellerPage.getByLabel("Judul listing")).toHaveValue(
+          "Revisi seller menunggu persetujuan",
+        );
+        await sellerPage.getByLabel("Judul listing").fill("Revisi sebelum penarikan");
+        await sellerPage.getByRole("button", { name: "Simpan draf" }).click();
+        await expect(
+          sellerPage.getByText("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin."),
+        ).toBeVisible();
+        await page.goto(`${base}/admin`);
+        await page.getByRole("button", { name: /Revisi sebelum penarikan/ }).click();
+        await expect(page.getByRole("button", { name: "Setujui dan terbitkan" })).toBeEnabled();
+        await sellerPage.getByRole("button", { name: "Tarik listing dari publik" }).click();
+        await expect(
+          sellerPage.getByText("Listing tidak lagi publik. Revisi tersimpan dan dapat diedit."),
+        ).toBeVisible();
+        assert.equal((await publicPage.goto(`${base}/listings/${listingId}`))?.status(), 404);
+        const staleReview = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname.endsWith("/review") &&
+            response.request().method() === "POST",
+        );
+        await page.getByRole("button", { name: "Setujui dan terbitkan" }).click();
+        assert.equal((await staleReview).status(), 409);
+        assert.equal((await publicPage.reload())?.status(), 404);
+      } finally {
+        await publicPage.close();
+      }
     } finally {
       await sellerPage.close();
     }
