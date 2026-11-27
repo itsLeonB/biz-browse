@@ -289,7 +289,9 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
         .getByLabel("Alasan pengembalian kepada penjual")
         .fill("Tambahkan rincian aset yang termasuk.");
       await page.getByRole("button", { name: "Kembalikan dengan alasan" }).click();
-      await expect(page.getByRole("status")).toContainText("Listing dikembalikan kepada penjual.");
+      await expect(
+        page.getByRole("status").filter({ hasText: "Listing dikembalikan kepada penjual." }),
+      ).toBeVisible();
       await sellerPage.reload();
       await expect(
         sellerPage.getByText("Alasan admin: Tambahkan rincian aset yang termasuk."),
@@ -312,7 +314,9 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await page.goto(`${base}/admin`);
       await page.getByRole("button", { name: /Draf seller tahan reload/ }).click();
       await page.getByRole("button", { name: "Setujui dan terbitkan" }).click();
-      await expect(page.getByRole("status")).toContainText("Listing disetujui dan kini publik.");
+      await expect(
+        page.getByRole("status").filter({ hasText: "Listing disetujui dan kini publik." }),
+      ).toBeVisible();
       await sellerPage.goto(`${base}/listings/${listingId}`);
       await expect(
         sellerPage.getByRole("heading", { name: "Draf seller tahan reload" }),
