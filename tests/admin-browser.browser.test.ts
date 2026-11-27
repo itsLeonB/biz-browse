@@ -251,6 +251,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       assert.deepEqual(savedDraft, { status: 200, found: true });
       await sellerPage.reload();
       await expect(sellerPage.getByLabel("Judul listing")).toHaveValue("Draf seller tahan reload");
+      await sellerPage.getByRole("button", { name: "3. Kontak dan foto" }).click();
       await expect(
         sellerPage.getByLabel("WhatsApp pemilik (kode negara dan angka saja)"),
       ).toHaveValue("628123456789");
