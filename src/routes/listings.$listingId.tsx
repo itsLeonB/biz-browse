@@ -1,7 +1,16 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { ArrowLeftIcon, MapPinIcon, MessageCircleIcon, InfoIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+  InfoIcon,
+  Building2Icon,
+  BriefcaseBusinessIcon,
+  UsersIcon,
+  CalendarDaysIcon,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -24,95 +33,159 @@ export const Route = createFileRoute("/listings/$listingId")({
 function Listing() {
   const listing = Route.useLoaderData();
   const money = (value: string) => `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value))}`;
+  const metric = (label: string, value: string | null, detail: string) => (
+    <div className="detail-metric">
+      <span>{label}</span>
+      <strong>{value === null ? "Belum diberikan" : money(value)}</strong>
+      <small>{value === null ? "" : detail}</small>
+    </div>
+  );
   return (
-    <main id="main-content" tabIndex={-1} className="page-shell">
-      <a className="back-link" href="/">
+    <main id="main-content" tabIndex={-1} className="detail-v5">
+      <a className="detail-back" href="/explore">
         <ArrowLeftIcon className="size-4" aria-hidden="true" />
-        Kembali ke direktori
+        Kembali ke penelusuran
       </a>
-      <div className="page-intro">
-        <Badge variant="secondary">{listing.category}</Badge>
-        <h1>{listing.business_name}</h1>
-        <p className="flex items-center gap-2">
-          <MapPinIcon className="size-5 shrink-0" aria-hidden="true" />
-          {listing.city}
-        </p>
-        {listing.address && <p>{listing.address}</p>}
-      </div>
-      <div className="detail-layout">
-        <div className="detail-copy">
-          <div className="photo-gallery" role="group" aria-label="Foto bisnis">
-            {listing.photos.map((id, index) => (
-              <img
-                key={id}
-                src={`/api/photos/${id}`}
-                alt={`Foto ${index + 1}: ${listing.business_name}`}
-                width="960"
-                height="720"
-                loading={index === 0 ? "eager" : "lazy"}
-                fetchPriority={index === 0 ? "high" : "auto"}
-              />
-            ))}
-          </div>
-          <section aria-labelledby="about-heading">
-            <h2 id="about-heading">Tentang bisnis</h2>
-            <p>{listing.description}</p>
-          </section>
-          <section aria-labelledby="includes-heading">
-            <h2 id="includes-heading">Termasuk dalam harga</h2>
-            <p>{listing.price_includes}</p>
-          </section>
-          <section aria-labelledby="excludes-heading">
-            <h2 id="excludes-heading">Tidak termasuk dalam harga</h2>
-            <p>{listing.price_excludes}</p>
-          </section>
-          {(listing.revenue_amount !== null || listing.profit_amount !== null) && (
-            <section aria-labelledby="financial-heading">
-              <h2 id="financial-heading">Angka keuangan dari pemilik</h2>
-              <p className="muted-copy">Dilaporkan pemilik, belum diverifikasi.</p>
-              {listing.revenue_amount !== null && (
-                <div>
-                  <h3>Pendapatan</h3>
-                  <p className="price">{money(listing.revenue_amount)}</p>
-                  <p>
-                    {listing.revenue_period} — {listing.revenue_meaning}
-                  </p>
-                </div>
-              )}
-              {listing.profit_amount !== null && (
-                <div>
-                  <h3>Laba</h3>
-                  <p className="price">{money(listing.profit_amount)}</p>
-                  <p>
-                    {listing.profit_period} — {listing.profit_meaning}
-                  </p>
-                </div>
-              )}
-            </section>
-          )}
-        </div>
-        <aside className="price-panel" aria-labelledby="price-heading">
-          <div>
-            <h2 id="price-heading" className="text-base">
-              Harga yang diminta pemilik
-            </h2>
-            <p className="price mt-2">{money(listing.asking_price)}</p>
-          </div>
-          <p className="muted-copy">
-            Ini bukan penilaian platform. Tanyakan detail penawaran langsung kepada pemilik.
+      <header className="detail-v5-heading">
+        <div>
+          <Badge variant="secondary">{listing.category}</Badge>
+          <h1>{listing.business_name}</h1>
+          <p className="detail-place">
+            <MapPinIcon className="size-4" aria-hidden="true" />
+            {listing.district || "Kecamatan belum diberikan"}, {listing.city}
           </p>
-          <a className={buttonVariants({ size: "lg" })} href={`https://wa.me/${listing.whatsapp}`}>
-            <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
-            Hubungi melalui WhatsApp
-          </a>
-          <Alert role="note">
-            <InfoIcon aria-hidden="true" />
-            <AlertTitle>Sebelum menghubungi pemilik</AlertTitle>
-            <AlertDescription>
-              Persetujuan listing tidak memverifikasi klaim keuangan, menyertifikasi kepemilikan,
-              atau menjamin penjualan. Nama bisnis bersifat publik.
-            </AlertDescription>
-          </Alert>
+        </div>
+      </header>
+      <div className="detail-v5-gallery" aria-label="Galeri foto bisnis">
+        {listing.photos.map((id, index) => (
+          <img
+            key={id}
+            src={`/api/photos/${id}`}
+            alt={`Foto ${index + 1}: ${listing.business_name}`}
+            width="960"
+            height="720"
+            loading={index === 0 ? "eager" : "lazy"}
+            fetchPriority={index === 0 ? "high" : "auto"}
+          />
+        ))}
+      </div>
+      <div className="detail-v5-columns">
+        <div className="detail-v5-main">
+          <section className="detail-v5-panel" aria-labelledby="facts-heading">
+            <p className="detail-eyebrow">Ringkasan bisnis</p>
+            <h2 id="facts-heading">Tentang usaha ini</h2>
+            <div className="detail-facts">
+              <p>
+                <Building2Icon aria-hidden="true" />{" "}
+                <span>
+                  Model operasional<strong>{listing.operating_model || "Belum diberikan"}</strong>
+                </span>
+              </p>
+              <p>
+                <BriefcaseBusinessIcon aria-hidden="true" />{" "}
+                <span>
+                  Skala<strong>{listing.business_scale || "Belum diberikan"}</strong>
+                </span>
+              </p>
+              <p>
+                <CalendarDaysIcon aria-hidden="true" />{" "}
+                <span>
+                  Usia bisnis
+                  <strong>
+                    {listing.business_age_years === null
+                      ? "Belum diberikan"
+                      : `${listing.business_age_years} tahun`}
+                  </strong>
+                </span>
+              </p>
+              <p>
+                <UsersIcon aria-hidden="true" />{" "}
+                <span>
+                  Jumlah staf
+                  <strong>
+                    {listing.staff_count === null ? "Belum diberikan" : listing.staff_count}
+                  </strong>
+                </span>
+              </p>
+              <p>
+                <BriefcaseBusinessIcon aria-hidden="true" />{" "}
+                <span>
+                  Alasan penjualan<strong>{listing.sale_reason || "Belum diberikan"}</strong>
+                </span>
+              </p>
+            </div>
+            <p className="detail-description">{listing.description}</p>
+          </section>
+          <section className="detail-v5-panel" aria-labelledby="financial-heading">
+            <p className="detail-eyebrow">Angka dari pemilik</p>
+            <h2 id="financial-heading">Informasi keuangan</h2>
+            <p className="detail-muted">Dilaporkan pemilik; belum diverifikasi oleh AlihUsaha.</p>
+            <div className="detail-metrics">
+              {metric(
+                "Pendapatan",
+                listing.monthly_revenue_amount,
+                "Per bulan · dilaporkan pemilik",
+              )}
+              {metric(
+                "Laba bersih",
+                listing.monthly_net_profit_amount,
+                "Per bulan · dilaporkan pemilik",
+              )}
+            </div>
+            {(listing.revenue_amount !== null || listing.profit_amount !== null) && (
+              <div className="legacy-financials">
+                <h3>Angka keuangan lama</h3>
+                <p>Periode dan arti berikut dipertahankan dari data listing sebelumnya.</p>
+                {listing.revenue_amount !== null && (
+                  <p>
+                    Pendapatan: {money(listing.revenue_amount)} · {listing.revenue_period} ·{" "}
+                    {listing.revenue_meaning}
+                  </p>
+                )}
+                {listing.profit_amount !== null && (
+                  <p>
+                    Laba: {money(listing.profit_amount)} · {listing.profit_period} ·{" "}
+                    {listing.profit_meaning}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+          <section className="detail-v5-panel" aria-labelledby="price-inclusion-heading">
+            <p className="detail-eyebrow">Rincian penawaran</p>
+            <h2 id="price-inclusion-heading">Yang termasuk dalam harga</h2>
+            <p>{listing.price_includes || "Belum diberikan"}</p>
+            <h3>Yang tidak termasuk</h3>
+            <p>{listing.price_excludes || "Belum diberikan"}</p>
+          </section>
+        </div>
+        <aside className="detail-v5-aside" aria-labelledby="asking-price-heading">
+          <section className="detail-v5-panel detail-contact-panel">
+            <p className="detail-eyebrow">Harga yang diminta</p>
+            <h2 id="asking-price-heading" className="detail-asking-price">
+              {money(listing.asking_price)}
+            </h2>
+            <p className="detail-muted">Harga dari pemilik, bukan penilaian platform.</p>
+            <a
+              className={buttonVariants({ size: "lg" })}
+              href={`https://wa.me/${listing.whatsapp}`}
+            >
+              <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
+              Hubungi melalui WhatsApp
+            </a>
+            {listing.public_email && (
+              <p className="detail-public-email">Email publik: {listing.public_email}</p>
+            )}
+            <Alert role="note">
+              <InfoIcon aria-hidden="true" />
+              <AlertTitle>Tentang informasi listing</AlertTitle>
+              <AlertDescription>
+                Listing yang disetujui admin siap ditampilkan. Persetujuan tidak memverifikasi klaim
+                keuangan, menyertifikasi kepemilikan, atau menjamin penjualan. Detail listing dan
+                kontak di atas bersifat publik.
+              </AlertDescription>
+            </Alert>
+          </section>
         </aside>
       </div>
     </main>

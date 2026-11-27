@@ -38,14 +38,23 @@ type Data = {
   cities: { id: string; name: string }[];
 };
 const fields = [
-  ["business_name", "Nama bisnis"],
+  ["operating_model", "Model operasional"],
+  ["business_scale", "Skala bisnis"],
+  ["business_name", "Judul listing / nama bisnis"],
   ["description", "Deskripsi"],
-  ["price_includes", "Yang termasuk dalam harga"],
+  ["sale_reason", "Alasan penjualan"],
+  ["price_includes", "Aset yang termasuk dalam harga"],
   ["price_excludes", "Yang tidak termasuk dalam harga"],
   ["asking_price", "Harga yang diminta (IDR)"],
   ["whatsapp", "Nomor WhatsApp yang disetujui (kode negara dan angka saja, contoh 628123456789)"],
-  ["address", "Alamat jalan (opsional)"],
-  ["revenue_amount", "Pendapatan (IDR, opsional)"],
+  ["district", "Kecamatan"],
+  ["address", "Alamat jalan lama (opsional)"],
+  ["business_age_years", "Usia bisnis (tahun)"],
+  ["staff_count", "Jumlah staf"],
+  ["public_email", "Email publik (opsional)"],
+  ["monthly_revenue_amount", "Pendapatan per bulan (IDR, opsional)"],
+  ["monthly_net_profit_amount", "Laba bersih per bulan (IDR, opsional)"],
+  ["revenue_amount", "Angka pendapatan lama (periode/arti tersimpan)"],
   ["revenue_period", "Periode pendapatan"],
   ["revenue_meaning", "Arti pendapatan"],
   ["profit_amount", "Laba (IDR, opsional)"],
@@ -388,16 +397,16 @@ function Admin() {
             <input type="hidden" name="id" value={String(draft.id || "")} />
             <FieldGroup>
               {[
-                { title: "Informasi bisnis", items: fields.slice(0, 2) },
-                { title: "Harga dan kontak", items: fields.slice(2, 7) },
-                { title: "Angka keuangan (opsional)", items: fields.slice(7) },
+                { title: "Informasi akuisisi", items: fields.slice(0, 5) },
+                { title: "Harga, lokasi, dan kontak", items: fields.slice(5, 14) },
+                { title: "Angka keuangan (opsional)", items: fields.slice(14) },
               ].map((section) => (
                 <FieldSet className="editor-section" key={section.title}>
                   <FieldLegend>{section.title}</FieldLegend>
                   {section.title === "Angka keuangan (opsional)" && (
                     <FieldDescription>
-                      Jika Anda mengisi pendapatan atau laba, isi juga periode dan artinya. Angka
-                      ini dilaporkan pemilik, belum diverifikasi.
+                      Angka per bulan adalah angka baru yang dilaporkan pemilik. Data keuangan lama
+                      tetap disimpan dengan periode dan arti aslinya. Angka ini belum diverifikasi.
                     </FieldDescription>
                   )}
                   <FieldGroup className="editor-fields">
@@ -410,6 +419,7 @@ function Admin() {
                       >
                         <FieldLabel htmlFor={name}>{label}</FieldLabel>
                         {name === "description" ||
+                        name === "sale_reason" ||
                         name.startsWith("price_") ||
                         name.endsWith("_meaning") ? (
                           <Textarea
@@ -422,7 +432,13 @@ function Admin() {
                           <Input
                             id={name}
                             name={name}
-                            type={name === "whatsapp" ? "tel" : "text"}
+                            type={
+                              name === "whatsapp"
+                                ? "tel"
+                                : name === "public_email"
+                                  ? "email"
+                                  : "text"
+                            }
                             defaultValue={String(draft[name] || "")}
                             inputMode={
                               name.endsWith("_amount") || name === "asking_price"
@@ -459,6 +475,20 @@ function Admin() {
                       </NativeSelect>
                     </Field>
                   ))}
+                  <Field className="md:col-span-2">
+                    <label
+                      className="flex items-center gap-2 text-sm"
+                      htmlFor="public_email_approved"
+                    >
+                      <input
+                        id="public_email_approved"
+                        name="public_email_approved"
+                        type="checkbox"
+                        defaultChecked={draft.public_email_approved === true}
+                      />
+                      Saya menyetujui penayangan email ini kepada publik
+                    </label>
+                  </Field>
                 </FieldGroup>
               </FieldSet>
               <div className="editor-actions">

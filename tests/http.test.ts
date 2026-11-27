@@ -34,6 +34,16 @@ const draft = {
   profit_amount: "5000000",
   profit_period: "per bulan",
   profit_meaning: "Setelah biaya operasional",
+  operating_model: "Dikelola pemilik",
+  business_scale: "Satu outlet",
+  district: "Coblong",
+  sale_reason: "Pindah kota",
+  business_age_years: "8",
+  staff_count: "6",
+  monthly_revenue_amount: "",
+  monthly_net_profit_amount: "",
+  public_email: "pemilik@example.test",
+  public_email_approved: false,
 };
 async function save(sessionId: string | undefined, value: typeof draft) {
   assert.ok(base);
@@ -86,7 +96,13 @@ test(
   },
   async () => {
     assert.ok(base);
-    let response = await save(admin1, draft);
+    let response = await save(admin1, { ...draft, public_email: "not-an-email" });
+    assert.equal(response.status, 400, "invalid public email is rejected by server validation");
+    response = await save(admin1, { ...draft, public_email: "", public_email_approved: true });
+    assert.equal(response.status, 400, "approval without an email is rejected");
+    response = await save(admin1, { ...draft, business_age_years: "-1" });
+    assert.equal(response.status, 400, "negative business age is rejected");
+    response = await save(admin1, draft);
     assert.equal(response.status, 200);
     const { id } = (await response.json()) as { id: string };
     response = await fetch(endpoint, { headers: await httpAuthHeaders(admin2) });
@@ -100,6 +116,11 @@ test(
     assert.equal(String(stored.category_id), draft.category_id);
     assert.equal(String(stored.city_id), draft.city_id);
     assert.equal(stored.revenue_meaning, draft.revenue_meaning);
+    assert.equal(stored.operating_model, "Dikelola pemilik");
+    assert.equal(stored.business_scale, "Satu outlet");
+    assert.equal(stored.sale_reason, "Pindah kota");
+    assert.equal(stored.monthly_revenue_amount, null);
+    assert.equal(stored.public_email_approved, false);
     assert.equal((await fetch(endpoint, { headers: await httpAuthHeaders(outsider) })).status, 403);
     assert.equal((await save(outsider, { ...draft, id, business_name: "Tidak sah" })).status, 403);
     response = await save(admin2, { ...draft, id, business_name: "Kedai diperbarui" });
@@ -166,6 +187,10 @@ test(
           profit_amount: "",
           profit_period: "",
           profit_meaning: "",
+          monthly_revenue_amount: "",
+          monthly_net_profit_amount: "",
+          public_email: "",
+          public_email_approved: false,
         })
       ).status,
       200,
@@ -183,6 +208,13 @@ test(
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
     assert.match(html, /Peralatan/);
     assert.match(html, /Properti/);
+    assert.match(html, /Dikelola pemilik/);
+    assert.match(html, /Satu outlet/);
+    assert.match(html, /Coblong/);
+    assert.match(html, /Pindah kota/);
+    assert.match(html, /Pendapatan.*per bulan/i);
+    assert.match(html, /Belum diberikan/);
+    assert.doesNotMatch(html, /pemilik@example\.test/);
 
     for (const field of ["business_name", "price_includes", "price_excludes", "whatsapp"]) {
       assert.equal((await save(admin2, { ...draft, id, [field]: " " })).status, 400, field);
@@ -242,7 +274,13 @@ test(
       200,
     );
 
-    response = await save(admin2, { ...draft, id: "" });
+    response = await save(admin2, {
+      ...draft,
+      id: "",
+      monthly_revenue_amount: "88000000",
+      monthly_net_profit_amount: "12000000",
+      public_email_approved: true,
+    });
     assert.equal(response.status, 200);
     const financialId = ((await response.json()) as { id: string }).id;
     response = await fetch(`${base}/api/photos`, {
@@ -270,5 +308,8 @@ test(
     assert.match(financialHtml, /Setelah biaya operasional/);
     assert.match(financialHtml, /per bulan/);
     assert.match(financialHtml, /Dilaporkan pemilik, belum diverifikasi/);
+    assert.match(financialHtml, /88000000/);
+    assert.match(financialHtml, /12000000/);
+    assert.match(financialHtml, /pemilik@example\.test/);
   },
 );

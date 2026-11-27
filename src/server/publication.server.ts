@@ -86,6 +86,15 @@ type PublicListing = {
   profit_period: string;
   profit_meaning: string;
   photos: string[];
+  operating_model: string;
+  business_scale: string;
+  district: string;
+  sale_reason: string;
+  business_age_years: number | null;
+  staff_count: number | null;
+  monthly_revenue_amount: string | null;
+  monthly_net_profit_amount: string | null;
+  public_email: string | null;
 };
 export async function getPublicListing(id: string): Promise<PublicListing | null> {
   const sql = db();
@@ -94,6 +103,9 @@ export async function getPublicListing(id: string): Promise<PublicListing | null
       await sql`SELECT l.business_name, l.description, l.price_includes, l.price_excludes, l.asking_price::text, l.whatsapp, l.address,
       c.name AS category, city.name AS city, l.revenue_amount::text, l.revenue_period, l.revenue_meaning,
       l.profit_amount::text, l.profit_period, l.profit_meaning,
+      l.operating_model, l.business_scale, l.district, l.sale_reason, l.business_age_years, l.staff_count,
+      l.monthly_revenue_amount::text, l.monthly_net_profit_amount::text,
+      CASE WHEN l.public_email_approved THEN l.public_email ELSE NULL END AS public_email,
       ARRAY(SELECT p.id::text FROM listing_photos p WHERE p.listing_id = l.id ORDER BY p.created_at, p.id) AS photos
       FROM listings l JOIN categories c ON c.id = l.category_id JOIN cities city ON city.id = l.city_id
       WHERE l.id = ${id} AND l.published`;

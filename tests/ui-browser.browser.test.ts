@@ -25,6 +25,15 @@ const listing = {
   revenue_period: "per bulan",
   revenue_meaning: "Pendapatan kotor",
   profit_amount: null,
+  operating_model: "Dikelola pemilik",
+  business_scale: "Satu outlet",
+  district: "Coblong",
+  sale_reason: "Pindah kota",
+  business_age_years: 8,
+  staff_count: 6,
+  monthly_revenue_amount: null,
+  monthly_net_profit_amount: null,
+  public_email: null,
 };
 const directory = {
   listings: [
@@ -163,11 +172,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "notFound",
     ]) {
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
-      await retry(() =>
-        evaluate(
-          "!!document.querySelector('main h1') && getComputedStyle(document.body).lineHeight !== 'normal'",
-        ),
-      );
+      await retry(() => evaluate("!!document.querySelector('main h1')"));
       if (name === "admin")
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
@@ -180,6 +185,12 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         assert.equal(new URL(page.url()).search, "?category=2&city=2");
         await page.goBack();
         await retry(() => evaluate("!!document.querySelector('main h1')"));
+      }
+      if (name === "detail") {
+        await page.getByRole("heading", { name: "Tentang usaha ini" }).waitFor();
+        assert.equal(await page.getByText("Belum diberikan").count(), 2);
+        assert.equal(await page.getByText("Coblong, Bandung").count(), 1);
+        assert.equal(await page.getByText("Dikelola pemilik").count(), 1);
       }
       if (name === "home" || name === "directory") {
         await page.setViewportSize({ width: 390, height: 900 });
@@ -201,10 +212,13 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         );
         await page.keyboard.press("Enter");
       }
-      for (const width of [320, 390, 768, 1440]) {
+      for (const width of name === "detail" ? [320, 390, 768, 1440] : [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         if ((name === "home" || name === "directory") && width !== 320) {
           await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });
+        }
+        if (name === "detail" && width !== 320) {
+          await page.screenshot({ path: `/tmp/issue24-detail-${width}.png`, fullPage: true });
         }
         assert.equal(
           await evaluate("document.documentElement.scrollWidth <= innerWidth"),

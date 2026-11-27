@@ -11,6 +11,74 @@ const exec = promisify(execFile);
 const url = process.env.TEST_MIGRATION_DATABASE_URL;
 
 test(
+  "acquisition fields add without changing legacy identifiers, disclosures, or financial meaning",
+  { skip: !url, timeout: 30000 },
+  async () => {
+    assert.ok(url);
+    const schema = `acquisition_migration_${process.pid}_${Date.now()}`;
+    const dir = await mkdtemp(join(tmpdir(), "acquisition-migration-"));
+    const sql = postgres(url, { max: 1 });
+    const env = { ...process.env, DATABASE_URL: url };
+    const args = [
+      "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+      "up",
+      "--migrations-dir",
+      dir,
+      "--schema",
+      schema,
+      "--create-schema",
+    ];
+    try {
+      await copyFile("db/1794983015408_initial.sql", join(dir, "001_initial.sql"));
+      await exec(process.execPath, args, { env, timeout: 10000 });
+      await sql.unsafe(`SET search_path TO "${schema}"`);
+      await sql.unsafe(`INSERT INTO "${schema}".categories (name) VALUES ('Kuliner')`);
+      await sql.unsafe(`INSERT INTO "${schema}".cities (name) VALUES ('Bandung')`);
+      const inserted = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name, asking_price, price_includes, price_excludes, revenue_amount, revenue_period, revenue_meaning) VALUES ('Warung Lama', 125000000, 'Peralatan', 'Properti', 20000000, 'per kuartal', 'Penjualan kotor') RETURNING id`,
+      );
+      const legacyId = inserted[0].id;
+      await copyFile(
+        "db/1795769751844_acquisition-listing-details.sql",
+        join(dir, "002_acquisition.sql"),
+      );
+      await exec(process.execPath, args, { env, timeout: 10000 });
+      const row = (
+        await sql.unsafe(
+          `SELECT id, business_name, price_includes, price_excludes, revenue_amount::text, revenue_period, revenue_meaning, monthly_revenue_amount, public_email, public_email_approved FROM "${schema}".listings WHERE id = '${legacyId}'`,
+        )
+      )[0];
+      assert.equal(row.id, legacyId);
+      assert.equal(row.business_name, "Warung Lama");
+      assert.equal(row.price_includes, "Peralatan");
+      assert.equal(row.price_excludes, "Properti");
+      assert.equal(row.revenue_amount, "20000000");
+      assert.equal(row.revenue_period, "per kuartal");
+      assert.equal(row.revenue_meaning, "Penjualan kotor");
+      assert.equal(row.monthly_revenue_amount, null);
+      assert.equal(row.public_email, "");
+      assert.equal(row.public_email_approved, false);
+      await exec(
+        process.execPath,
+        [
+          "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+          "down",
+          "--migrations-dir",
+          dir,
+          "--schema",
+          schema,
+        ],
+        { env, timeout: 10000 },
+      );
+    } finally {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await sql.end();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   "migrations install once, roll back failures, and reject concurrent runs",
   { skip: !url, timeout: 30000 },
   async () => {
