@@ -631,6 +631,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       );
     }
   } finally {
+    server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );

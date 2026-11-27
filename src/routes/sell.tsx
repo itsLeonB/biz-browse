@@ -55,6 +55,15 @@ function makeBlankDraft(): Draft {
     public_email_approved: false,
   };
 }
+function restoreDraft(draft: Draft): Draft {
+  return {
+    ...draft,
+    category_id: String(draft.category_id ?? ""),
+    city_id: String(draft.city_id ?? ""),
+    business_age_years: String(draft.business_age_years ?? ""),
+    staff_count: String(draft.staff_count ?? ""),
+  };
+}
 function Sell() {
   const [data, setData] = useState<Data | null>(null);
   const [draft, setDraft] = useState<Draft>(makeBlankDraft);
@@ -79,7 +88,7 @@ function Sell() {
         const selected = new URLSearchParams(location.search).get("listing");
         const saved = next.listings.find((item) => item.id === selected) ?? next.listings[0];
         if (saved) {
-          setDraft(saved);
+          setDraft(restoreDraft(saved));
           await loadPhotos(String(saved.id));
         }
         setMessage("");
@@ -315,7 +324,7 @@ function Sell() {
             onChange={(event) => {
               if (dirty && !window.confirm("Buang perubahan yang belum tersimpan?")) return;
               const saved = data.listings.find((item) => item.id === event.target.value);
-              setDraft(saved ?? makeBlankDraft());
+              setDraft(saved ? restoreDraft(saved) : makeBlankDraft());
               setPhotos([]);
               if (saved)
                 void loadPhotos(String(saved.id)).catch(() =>
