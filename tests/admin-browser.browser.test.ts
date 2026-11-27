@@ -257,9 +257,9 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       ).toHaveValue("628123456789");
       await expect(sellerPage.getByAltText("Foto bisnis")).toBeVisible();
       await sellerPage.getByRole("button", { name: "4. Pratinjau" }).click();
-      await expect(sellerPage.getByRole("status")).toContainText(
-        "Siap dikirim untuk ditinjau admin.",
-      );
+      await expect(
+        sellerPage.getByRole("status").filter({ hasText: "Siap dikirim untuk ditinjau admin." }),
+      ).toBeVisible();
       const submissionResponse = sellerPage.waitForResponse(
         (response) =>
           new URL(response.url()).pathname.endsWith("/submit") &&
