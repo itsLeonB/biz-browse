@@ -257,7 +257,18 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       ).toHaveValue("628123456789");
       await expect(sellerPage.getByAltText("Foto bisnis")).toBeVisible();
       await sellerPage.getByRole("button", { name: "4. Pratinjau" }).click();
+      await expect(sellerPage.getByRole("status")).toContainText(
+        "Siap dikirim untuk ditinjau admin.",
+      );
+      const submissionResponse = sellerPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname.endsWith("/submit") &&
+          response.request().method() === "POST",
+        { timeout: 15_000 },
+      );
       await sellerPage.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
+      const response = await submissionResponse;
+      assert.equal(response.status(), 200, `seller submission returned ${response.status()}`);
       await expect(
         sellerPage.getByText(
           "Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.",
