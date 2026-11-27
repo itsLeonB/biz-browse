@@ -42,10 +42,16 @@ test("creates isolated users and sessions and cleans up only those users", async
     admin1: "session_user_1",
     admin2: "session_user_2",
     outsider: "session_user_3",
+    seller2: "session_user_4",
   });
   expect(new Set(users.map((user) => user.run)).size).toBe(1);
   await result.cleanup();
-  expect(deleted).toEqual(["/v1/users/user_1", "/v1/users/user_2", "/v1/users/user_3"]);
+  expect(deleted).toEqual([
+    "/v1/users/user_1",
+    "/v1/users/user_2",
+    "/v1/users/user_3",
+    "/v1/users/user_4",
+  ]);
 });
 
 test.each(["user", "session"])(

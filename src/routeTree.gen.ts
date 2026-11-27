@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as SellRouteImport } from './routes/sell'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
@@ -41,6 +42,11 @@ const ExploreRoute = ExploreRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SellRoute = SellRouteImport.update({
+  id: '/sell',
+  path: '/sell',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -159,6 +169,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/explore'
     | '/profile'
+    | '/sell'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -190,6 +202,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   ExploreRoute: typeof ExploreRoute
   ProfileRoute: typeof ProfileRoute
+  SellRoute: typeof SellRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
   ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sell': {
+      id: '/sell'
+      path: '/sell'
+      fullPath: '/sell'
+      preLoaderRoute: typeof SellRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/drafts': {
@@ -325,6 +345,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   ExploreRoute: ExploreRoute,
   ProfileRoute: ProfileRoute,
+  SellRoute: SellRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
   ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,

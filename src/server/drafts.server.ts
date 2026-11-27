@@ -51,11 +51,13 @@ function db() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
   return postgres(process.env.DATABASE_URL, { max: 1 });
 }
-export async function getDrafts() {
+export async function getDrafts(ownerUserId?: string) {
   const sql = db();
   try {
     const [listings, categories, cities] = await Promise.all([
-      sql`SELECT * FROM listings ORDER BY updated_at DESC`,
+      ownerUserId
+        ? sql`SELECT * FROM listings WHERE owner_user_id = ${ownerUserId} ORDER BY updated_at DESC`
+        : sql`SELECT * FROM listings ORDER BY updated_at DESC`,
       sql`SELECT id::text, name FROM categories ORDER BY name`,
       sql`SELECT id::text, name FROM cities ORDER BY name`,
     ]);
@@ -64,13 +66,16 @@ export async function getDrafts() {
     await sql.end();
   }
 }
-export async function saveDraft(d: Draft) {
+export async function saveDraft(d: Draft, ownerUserId?: string) {
   const sql = db();
   try {
     return await sql.begin(async (tx) => {
       if (d.id) {
-        const rows = await tx`SELECT published FROM listings WHERE id=${d.id} FOR UPDATE`;
-        if (!rows.length) return { status: 404 as const };
+        const rows =
+          await tx`SELECT published, owner_user_id FROM listings WHERE id=${d.id} FOR UPDATE`;
+        if (!rows.length || (ownerUserId && rows[0].owner_user_id !== ownerUserId))
+          return { status: 404 as const };
+        if (ownerUserId && rows[0].published) return { status: 400 as const };
         if (rows[0].published) {
           const photos = await tx`SELECT id FROM listing_photos WHERE listing_id=${d.id} LIMIT 1`;
           if (!hasRequiredContent(d) || !photos.length) return { status: 400 as const };
@@ -85,7 +90,7 @@ export async function saveDraft(d: Draft) {
         return { status: 200 as const, id: d.id };
       }
       const rows =
-        await tx`INSERT INTO listings (business_name, description, price_includes, price_excludes, asking_price, whatsapp, address, category_id, city_id, revenue_amount, revenue_period, revenue_meaning, profit_amount, profit_period, profit_meaning, operating_model, business_scale, district, sale_reason, business_age_years, staff_count, monthly_revenue_amount, monthly_net_profit_amount, public_email, public_email_approved) VALUES (${d.business_name}, ${d.description}, ${d.price_includes}, ${d.price_excludes}, ${d.asking_price}, ${d.whatsapp}, ${d.address}, ${d.category_id}, ${d.city_id}, ${d.revenue_amount}, ${d.revenue_period}, ${d.revenue_meaning}, ${d.profit_amount}, ${d.profit_period}, ${d.profit_meaning}, ${d.operating_model}, ${d.business_scale}, ${d.district}, ${d.sale_reason}, ${d.business_age_years}, ${d.staff_count}, ${d.monthly_revenue_amount}, ${d.monthly_net_profit_amount}, ${d.public_email}, ${d.public_email_approved}) RETURNING id`;
+        await tx`INSERT INTO listings (owner_user_id, business_name, description, price_includes, price_excludes, asking_price, whatsapp, address, category_id, city_id, revenue_amount, revenue_period, revenue_meaning, profit_amount, profit_period, profit_meaning, operating_model, business_scale, district, sale_reason, business_age_years, staff_count, monthly_revenue_amount, monthly_net_profit_amount, public_email, public_email_approved) VALUES (${ownerUserId ?? null}, ${d.business_name}, ${d.description}, ${d.price_includes}, ${d.price_excludes}, ${d.asking_price}, ${d.whatsapp}, ${d.address}, ${d.category_id}, ${d.city_id}, ${d.revenue_amount}, ${d.revenue_period}, ${d.revenue_meaning}, ${d.profit_amount}, ${d.profit_period}, ${d.profit_meaning}, ${d.operating_model}, ${d.business_scale}, ${d.district}, ${d.sale_reason}, ${d.business_age_years}, ${d.staff_count}, ${d.monthly_revenue_amount}, ${d.monthly_net_profit_amount}, ${d.public_email}, ${d.public_email_approved}) RETURNING id`;
       return { status: 200 as const, id: rows[0].id as string };
     });
   } finally {

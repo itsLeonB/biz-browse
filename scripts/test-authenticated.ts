@@ -55,6 +55,7 @@ try {
       TEST_ADMIN_1_SESSION_ID: fixture.sessionIds.admin1,
       TEST_ADMIN_2_SESSION_ID: fixture.sessionIds.admin2,
       TEST_OUTSIDER_SESSION_ID: fixture.sessionIds.outsider,
+      TEST_SELLER_2_SESSION_ID: fixture.sessionIds.seller2,
     },
   });
   const status = await new Promise<number | null>((resolve, reject) => {
