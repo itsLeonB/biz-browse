@@ -92,7 +92,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
               ? 'export default "/styles.css";'
               : args.path.includes("router")
                 ? `export const createRootRoute=o=>o;
-                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>({}),useParams:()=>({listingId:window.listing.id})});
+                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>new URLSearchParams(location.search).get('view')==='list'?{view:'list'}:{},useParams:()=>({listingId:window.listing.id})});
                     export const redirect=()=>{}; export const notFound=()=>{};
                     export const HeadContent=()=>React.createElement('link',{rel:'stylesheet',href:'/styles.css'});
                     export const Outlet=()=>null; export const Scripts=()=>null;
@@ -221,6 +221,11 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await search.getByRole("button", { name: "Terapkan filter" }).click();
         assert.equal(new URL(page.url()).searchParams.get("q"), "Warung");
         assert.deepEqual(new URL(page.url()).searchParams.getAll("category"), ["2"]);
+        await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
+        await page.getByRole("link", { name: "Tampilan daftar" }).click();
+        await page.locator(".directory-list-view").waitFor();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({ path: "/tmp/issue25-explore-list-1440.png", fullPage: true });
         await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
       }
       if (name === "detail" || name === "detail-no-email") {
