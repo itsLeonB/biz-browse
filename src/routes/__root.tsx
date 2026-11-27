@@ -68,6 +68,7 @@ function Root({ children }: { children: ReactNode }) {
                 <Link to="/explore" reloadDocument>
                   Jelajahi bisnis
                 </Link>
+                <a href="/profile">Profil</a>
                 <Link to="/admin" reloadDocument>
                   Admin
                 </Link>
@@ -81,6 +82,7 @@ function Root({ children }: { children: ReactNode }) {
                   <Link to="/explore" reloadDocument>
                     Jelajahi bisnis
                   </Link>
+                  <a href="/profile">Profil</a>
                   <Link to="/admin" reloadDocument>
                     Admin
                   </Link>

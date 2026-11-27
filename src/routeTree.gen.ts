@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
+import { Route as ApiProfileRouteImport } from './routes/api.profile'
 import { Route as ListingsListingIdRouteImport } from './routes/listings.$listingId'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as ApiPhotosPhotoIdRouteImport } from './routes/api.photos.$photoId'
@@ -35,6 +37,11 @@ const ExploreRoute = ExploreRouteImport.update({
   path: '/explore',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
   id: '/api/drafts',
   path: '/api/drafts',
@@ -43,6 +50,11 @@ const ApiDraftsRoute = ApiDraftsRouteImport.update({
 const ApiPhotosRoute = ApiPhotosRouteImport.update({
   id: '/api/photos',
   path: '/api/photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProfileRoute = ApiProfileRouteImport.update({
+  id: '/api/profile',
+  path: '/api/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ListingsListingIdRoute = ListingsListingIdRouteImport.update({
@@ -77,8 +89,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -89,8 +103,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -102,8 +118,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -116,8 +134,10 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/explore'
+    | '/profile'
     | '/api/drafts'
     | '/api/photos'
+    | '/api/profile'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -128,8 +148,10 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/explore'
+    | '/profile'
     | '/api/drafts'
     | '/api/photos'
+    | '/api/profile'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -140,8 +162,10 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/explore'
+    | '/profile'
     | '/api/drafts'
     | '/api/photos'
+    | '/api/profile'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -153,8 +177,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   ExploreRoute: typeof ExploreRoute
+  ProfileRoute: typeof ProfileRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
+  ApiProfileRoute: typeof ApiProfileRoute
   ListingsListingIdRoute: typeof ListingsListingIdRoute
   SignInSplatRoute: typeof SignInSplatRoute
 }
@@ -182,6 +208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExploreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/drafts': {
       id: '/api/drafts'
       path: '/api/drafts'
@@ -194,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/api/photos'
       fullPath: '/api/photos'
       preLoaderRoute: typeof ApiPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/profile': {
+      id: '/api/profile'
+      path: '/api/profile'
+      fullPath: '/api/profile'
+      preLoaderRoute: typeof ApiProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/listings/$listingId': {
@@ -264,8 +304,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   ExploreRoute: ExploreRoute,
+  ProfileRoute: ProfileRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,
+  ApiProfileRoute: ApiProfileRoute,
   ListingsListingIdRoute: ListingsListingIdRoute,
   SignInSplatRoute: SignInSplatRoute,
 }

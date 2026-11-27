@@ -45,6 +45,32 @@ test(
         ).count,
         0,
       );
+      await copyFile("db/1795769630011_account-profiles.sql", join(dir, "002_profiles.sql"));
+      await migrate();
+      await sql.unsafe(
+        `INSERT INTO "${schema}".account_profiles (account_id) VALUES ('account-a'), ('account-b')`,
+      );
+      await sql.unsafe(
+        `UPDATE "${schema}".account_profiles SET active_profile = 'seller' WHERE account_id = 'account-a'`,
+      );
+      assert.deepEqual(
+        (
+          await sql.unsafe(
+            `SELECT account_id, active_profile FROM "${schema}".account_profiles ORDER BY account_id`,
+          )
+        ).map((row) => [row.account_id, row.active_profile]),
+        [
+          ["account-a", "seller"],
+          ["account-b", "buyer"],
+        ],
+      );
+      await assert.rejects(
+        sql.unsafe(
+          `UPDATE "${schema}".account_profiles SET active_profile = 'admin' WHERE account_id = 'account-a'`,
+        ),
+      );
+      await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env });
+      await rm(join(dir, "002_profiles.sql"));
       await writeFile(
         join(dir, "002_failure.sql"),
         "CREATE TABLE rolled_back (id int); SELECT 1 / 0;\n",

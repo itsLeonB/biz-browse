@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 
 const requireAdmin = createServerFn().handler(async () => {
   const { isAdmin } = await import("../server/auth.server");
-  if (!(await isAdmin())) throw redirect({ to: "/sign-in/$" });
+  if (!(await isAdmin())) throw redirect({ href: "/sign-in?redirect_url=%2Fadmin" });
 });
 export const Route = createFileRoute("/admin")({
   beforeLoad: () => requireAdmin(),

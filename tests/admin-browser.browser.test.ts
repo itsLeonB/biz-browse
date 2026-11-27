@@ -104,6 +104,14 @@ test("admin saves a draft and reopens its saved fields after reload", async ({ p
     await retry(async () => (await fetch(`${base}/api/drafts`)).status === 403, "test app", 300);
     await page.goto(base);
     await clerkTesting.signIn({ page, emailAddress: email });
+    await page.goto(`${base}/profile`);
+    await expect(page.getByRole("heading", { name: "Profil pembeli", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Penjual" }).click();
+    await expect(page.getByRole("heading", { name: "Profil penjual", level: 2 })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Profil penjual", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Pembeli" }).click();
+    await expect(page.getByRole("heading", { name: "Profil pembeli", level: 2 })).toBeVisible();
     await page.goto(`${base}/admin`);
     await expect(page.locator("#business_name")).toBeVisible({
       timeout: 30_000,

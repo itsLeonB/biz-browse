@@ -53,8 +53,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as detail} from './src/routes/listings.$listingId.tsx';
           import {Route as admin} from './src/routes/admin.tsx';
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
+          import {Route as profile} from './src/routes/profile.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({home,directory,detail,admin,signIn,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,detail,admin,signIn,profile,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -112,6 +113,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/axe.js") {
       res.setHeader("Content-Type", "text/javascript");
       res.end(axe);
+    } else if (req.url === "/api/profile") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ active: "buyer" }));
     } else if (req.url === "/api/drafts") {
       res.setHeader("Content-Type", "application/json");
       if (req.method === "POST") {
@@ -156,6 +160,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "detail",
       "admin",
       "signIn",
+      "profile",
       "empty",
       "invalid",
       "homeError",
@@ -170,6 +175,14 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       );
       if (name === "admin")
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
+      if (name === "profile") {
+        const seller = page.getByRole("button", { name: "Penjual" });
+        await seller.focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { name: "Profil penjual", level: 2 }).waitFor();
+        await page.getByRole("button", { name: "Pembeli" }).click();
+        await page.getByRole("heading", { name: "Profil pembeli", level: 2 }).waitFor();
+      }
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
       if (name === "home") {
         const search = page.locator('form[action="/explore"]');
@@ -203,7 +216,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       }
       for (const width of [320, 390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        if ((name === "home" || name === "directory") && width !== 320) {
+        if ((name === "home" || name === "directory" || name === "profile") && width !== 320) {
           await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });
         }
         assert.equal(
