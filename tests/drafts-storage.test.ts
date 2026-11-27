@@ -5,13 +5,13 @@ import { promisify } from "node:util";
 import postgres from "postgres";
 
 const exec = promisify(execFile);
-const url = process.env.TEST_STORAGE_DATABASE_URL;
+const url = process.env.TEST_DATABASE_URL;
 
 test(
   "admin listing writes reach the public read model without changing legacy disclosures",
   { skip: !url, timeout: 30000 },
   async () => {
-    assert.ok(url, "Set TEST_STORAGE_DATABASE_URL to a fresh isolated PostgreSQL database");
+    assert.ok(url, "Set TEST_DATABASE_URL to an isolated PostgreSQL database");
     const env = { ...process.env, DATABASE_URL: url };
     await exec(
       process.execPath,
