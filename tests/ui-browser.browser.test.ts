@@ -115,6 +115,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
   const css = await readFile(join("dist/client/assets", stylesheet));
   const require = createRequire(import.meta.url);
   const axe = await readFile(require.resolve("axe-core/axe.min.js"));
+  const savedSearchRows: { id: string; name: string; criteria: Record<string, unknown> }[] = [];
   const server = createServer((req, res) => {
     if (req.url === "/bundle.js") {
       res.setHeader("Content-Type", "text/javascript");
@@ -128,6 +129,31 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/api/favorites") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify([listing]));
+    } else if (req.url === "/api/saved-searches") {
+      res.setHeader("Content-Type", "application/json");
+      if (req.method === "POST") {
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+        req.on("end", () => {
+          const value = JSON.parse(body) as { name: string; criteria: Record<string, unknown> };
+          const row = { id: "saved-search-1", ...value };
+          savedSearchRows.push(row);
+          res.end(JSON.stringify(row));
+        });
+      } else if (req.method === "DELETE") {
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+        req.on("end", () => {
+          const { id } = JSON.parse(body) as { id: string };
+          const index = savedSearchRows.findIndex((row) => row.id === id);
+          if (index >= 0) savedSearchRows.splice(index, 1);
+          res.end(JSON.stringify({ removed: index >= 0 }));
+        });
+      } else res.end(JSON.stringify(savedSearchRows));
     } else if (req.url === "/api/profile") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ active: "buyer" }));
@@ -225,6 +251,12 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.getByRole("heading", { name: "Listing tersimpan", level: 2 }).waitFor();
         await page.getByRole("link", { name: /Warung Mawar Uji/ }).waitFor();
         await page.getByRole("button", { name: "Hapus Warung Mawar Uji" }).waitFor();
+        await page.getByRole("button", { name: "Pencarian tersimpan" }).click();
+        await page.getByRole("heading", { name: "Pencarian tersimpan", level: 2 }).waitFor();
+        await page.getByRole("heading", { name: "Warung Bandung", level: 3 }).waitFor();
+        await page.getByRole("link", { name: "Buka pencarian" }).waitFor();
+        await page.getByRole("button", { name: "Hapus" }).click();
+        await page.getByRole("status").getByText("Pencarian dihapus.").waitFor();
       }
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
       if (name === "home") {
@@ -238,6 +270,13 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await retry(() => evaluate("!!document.querySelector('main h1')"));
       }
       if (name === "directory") {
+        const saveSearch = page.locator(".save-search-form");
+        await saveSearch.getByLabel("Simpan pencarian ini").fill("Warung Bandung");
+        await saveSearch.getByRole("button", { name: "Simpan pencarian" }).click();
+        await page
+          .getByRole("status")
+          .getByText("Pencarian tersimpan di profil pembeli.")
+          .waitFor();
         const search = page.locator('form[action="/explore"]');
         await search.getByLabel("Cari bisnis").fill("Warung");
         await search.getByRole("checkbox", { name: "Kuliner" }).check();
@@ -313,6 +352,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         );
         await page.keyboard.press("Enter");
       }
+      await evaluate(
+        "new Promise(resolve=>{const s=document.createElement('script');s.src='/axe.js';s.onload=resolve;document.head.append(s)})",
+      );
       for (const width of ["detail", "directory", "sell"].includes(name)
         ? [320, 390, 768, 1440]
         : [390, 768, 1440]) {
@@ -326,6 +368,12 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         if (name === "detail" && width !== 320) {
           await page.screenshot({ path: `/tmp/issue24-detail-${width}.png`, fullPage: true });
         }
+        if (width !== 320) {
+          const widthViolations = await evaluate(
+            "axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})))",
+          );
+          assert.deepEqual(widthViolations, [], `${name}: accessibility failures at ${width}px`);
+        }
         assert.equal(
           await evaluate("document.documentElement.scrollWidth <= innerWidth"),
           true,
@@ -334,15 +382,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       }
       await page.setViewportSize({ width: 375, height: 900 });
       await evaluate(
-        "new Promise(resolve=>{const s=document.createElement('script');s.src='/axe.js';s.onload=resolve;document.head.append(s)})",
-      );
-      await evaluate(
         "Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))",
       );
-      const violations = await evaluate(
-        "axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})))",
-      );
-      assert.deepEqual(violations, [], `${name}: accessibility failures`);
       await page.emulateMedia({ reducedMotion: "reduce" });
       if (name === "admin") {
         await evaluate("document.querySelector('form button[type=submit]').click()");
