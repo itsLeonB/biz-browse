@@ -218,8 +218,8 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await sellerPage.getByRole("button", { name: "Lanjut" }).click();
       await sellerPage.getByLabel("Kota").selectOption({ index: 1 });
       await sellerPage.getByLabel("Kecamatan").fill("Coblong");
-      await sellerPage.getByLabel("Usia bisnis (tahun)").fill("4");
-      await sellerPage.getByLabel("Jumlah staf").fill("2");
+      await sellerPage.getByLabel(/Usia bisnis \(tahun/).fill("4");
+      await sellerPage.getByLabel(/Jumlah staf/).fill("2");
       await sellerPage.getByLabel("Harga yang diminta (IDR)").fill("100000000");
       await sellerPage.getByLabel("Aset yang termasuk dalam harga").fill("Peralatan");
       await sellerPage.getByLabel("Alasan penjualan").fill("Pindah kota");
