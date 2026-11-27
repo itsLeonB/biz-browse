@@ -33,12 +33,14 @@ export const draftSchema = z
     sale_reason: text.default(""),
     business_age_years: z
       .union([z.null(), z.literal(""), z.string().regex(/^\d{1,3}$/)])
-      .transform((v) => v || null),
+      .transform((v) => v || null)
+      .default(null),
     staff_count: z
       .union([z.null(), z.literal(""), z.string().regex(/^\d{1,6}$/)])
-      .transform((v) => v || null),
-    monthly_revenue_amount: amount,
-    monthly_net_profit_amount: amount,
+      .transform((v) => v || null)
+      .default(null),
+    monthly_revenue_amount: amount.default(null),
+    monthly_net_profit_amount: amount.default(null),
     public_email: z.union([z.literal(""), z.string().email().max(254)]).default(""),
     public_email_approved: z
       .preprocess((value) => value === true || value === "on", z.boolean())

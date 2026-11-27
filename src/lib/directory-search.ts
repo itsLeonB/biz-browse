@@ -5,7 +5,7 @@ const id = z
   .regex(/^\d{1,19}$/)
   .refine((value) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9223372036854775807n);
 const choice = z.string().min(1).max(80);
-const amount = z.string().regex(/^\d{1,18}$/);
+const amount = z.string().regex(/^\d{0,18}$/);
 const range = (min: string, max: string) =>
   !min || !max || (/^\d+$/.test(min) && /^\d+$/.test(max) && BigInt(min) <= BigInt(max));
 
@@ -24,12 +24,12 @@ export const directorySearchSchema = z
     maxProfit: amount.optional().default(""),
     minAge: z
       .string()
-      .regex(/^\d{1,3}$/)
+      .regex(/^\d{0,3}$/)
       .optional()
       .default(""),
     maxAge: z
       .string()
-      .regex(/^\d{1,3}$/)
+      .regex(/^\d{0,3}$/)
       .optional()
       .default(""),
     sort: z
