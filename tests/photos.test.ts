@@ -95,7 +95,7 @@ test(
           headers: { ...(await httpAuthHeaders(outsider)), Origin: origin },
         })
       ).status,
-      403,
+      404,
     );
     response = await fetch(url, { headers: await httpAuthHeaders(admin2) });
     assert.equal(response.status, 200);

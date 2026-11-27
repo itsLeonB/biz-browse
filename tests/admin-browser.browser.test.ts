@@ -113,12 +113,14 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     await expect(page.getByRole("heading", { name: "Bisnis yang tersedia" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
     await page.getByLabel("Simpan pencarian ini").fill("Peluang Warung");
+    const saveSearchButton = page.getByRole("button", { name: "Simpan pencarian" });
+    await expect(saveSearchButton).toBeEnabled();
     const savedSearchResponse = page.waitForResponse(
       (response) =>
         response.url().endsWith("/api/saved-searches") && response.request().method() === "POST",
       { timeout: 15_000 },
     );
-    await page.getByRole("button", { name: "Simpan pencarian" }).click();
+    await saveSearchButton.click();
     const response = await savedSearchResponse;
     assert.equal(response.status(), 200, `named search save returned ${response.status()}`);
     await expect(page.getByText("Pencarian tersimpan di profil pembeli.")).toBeVisible();

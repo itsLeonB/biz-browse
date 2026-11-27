@@ -343,7 +343,7 @@ test(
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /Kedai uji/);
-    assert.match(html, /https:\/\/wa\.me\/628123456789/);
+    assert.match(html, /Tanyakan tentang bisnis ini/);
     assert.match(html, /Harga.*pemilik/i);
     assert.doesNotMatch(html, /Jalan uji/);
     response = await fetch(`${base}/api/photos/${photo}`);

@@ -23,7 +23,6 @@ import {
   EmptyContent,
 } from "@/components/ui/empty";
 import {
-  directorySearchSchema,
   directorySearchToUrl,
   normalizeDirectorySearch,
   type DirectorySearch,
@@ -37,8 +36,7 @@ const directory = createServerFn()
   });
 
 export const Route = createFileRoute("/explore")({
-  validateSearch: (search: Record<string, unknown>) =>
-    (normalizeDirectorySearch(search) as Partial<DirectorySearch> | null) ?? { invalid: true },
+  validateSearch: (search: Record<string, unknown>) => search,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => directory({ data: deps }),
   pendingComponent: () => (
@@ -64,18 +62,21 @@ function hrefWith(criteria: DirectorySearch, changes: Partial<DirectorySearch> =
 
 function Directory() {
   const data = Route.useLoaderData();
-  const raw = Route.useSearch() as DirectorySearch | { invalid: true };
+  const raw = Route.useSearch() as Record<string, unknown>;
   const [searchName, setSearchName] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
+    setHydrated(true);
     const pending = sessionStorage.getItem("pending-saved-search-name");
     if (pending) {
       setSearchName(pending);
       setSaveStatus("Masuk kembali untuk menyimpan pencarian ini, lalu tekan Simpan pencarian.");
     }
   }, []);
-  if (!data || "invalid" in raw)
+  const filters = normalizeDirectorySearch(raw);
+  if (!data || !filters)
     return (
       <main id="main-content" tabIndex={-1} className="page-shell">
         <div className="page-intro">
@@ -89,7 +90,7 @@ function Directory() {
         </Alert>
       </main>
     );
-  const filters = directorySearchSchema.parse(raw);
+  const criteria = filters;
   async function saveCurrentSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -98,12 +99,12 @@ function Directory() {
       const response = await fetch("/api/saved-searches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: searchName, criteria: filters }),
+        body: JSON.stringify({ name: searchName, criteria }),
       });
       if (response.status === 401) {
         sessionStorage.setItem("pending-saved-search-name", searchName);
         window.location.assign(
-          `/sign-in?redirect_url=${encodeURIComponent(`/explore${directorySearchToUrl(filters)}`)}`,
+          `/sign-in?redirect_url=${encodeURIComponent(`/explore${directorySearchToUrl(criteria)}`)}`,
         );
         return;
       }
@@ -407,7 +408,7 @@ function Directory() {
             />
             <button
               className={buttonVariants({ variant: "outline" })}
-              disabled={saving}
+              disabled={saving || !hydrated}
               type="submit"
             >
               {saving ? "Menyimpan…" : "Simpan pencarian"}

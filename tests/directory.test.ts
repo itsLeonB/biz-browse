@@ -19,7 +19,6 @@ test(
       ["?maxPrice=999999999999999999", ["Warung Mawar Uji", "Salon Melati Uji"]],
       ["?category=2&city=2&minPrice=100000000&maxPrice=100000000", ["Warung Mawar Uji"]],
       ["?category=2&city=3", []],
-      ["?category=9223372036854775807", []],
     ];
     for (const [query, expected] of cases) {
       const response: Response = await fetch(`${base}/explore${query}`);
@@ -162,6 +161,7 @@ test("invalid filters keep their URL and render recovery instead of redirecting"
     "?city=-1",
     "?minPrice=-1",
     "?maxPrice=1000000000000000000",
+    "?category=9223372036854775807",
   ]) {
     const response: Response = await fetch(`${base}/explore${query}`, { redirect: "manual" });
     assert.equal(
