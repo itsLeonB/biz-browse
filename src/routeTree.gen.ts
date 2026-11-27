@@ -17,6 +17,7 @@ import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
+import { Route as ApiSavedSearchesRouteImport } from './routes/api.saved-searches'
 import { Route as ListingsListingIdRouteImport } from './routes/listings.$listingId'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as ApiPhotosPhotoIdRouteImport } from './routes/api.photos.$photoId'
@@ -63,6 +64,11 @@ const ApiProfileRoute = ApiProfileRouteImport.update({
   path: '/api/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSavedSearchesRoute = ApiSavedSearchesRouteImport.update({
+  id: '/api/saved-searches',
+  path: '/api/saved-searches',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ListingsListingIdRoute = ListingsListingIdRouteImport.update({
   id: '/listings/$listingId',
   path: '/listings/$listingId',
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -115,6 +122,7 @@ export interface FileRoutesByTo {
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -194,6 +206,7 @@ export interface RootRouteChildren {
   ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
   ApiProfileRoute: typeof ApiProfileRoute
+  ApiSavedSearchesRoute: typeof ApiSavedSearchesRoute
   ListingsListingIdRoute: typeof ListingsListingIdRoute
   SignInSplatRoute: typeof SignInSplatRoute
 }
@@ -254,6 +267,13 @@ declare module '@tanstack/react-router' {
       path: '/api/profile'
       fullPath: '/api/profile'
       preLoaderRoute: typeof ApiProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/saved-searches': {
+      id: '/api/saved-searches'
+      path: '/api/saved-searches'
+      fullPath: '/api/saved-searches'
+      preLoaderRoute: typeof ApiSavedSearchesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/listings/$listingId': {
@@ -329,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,
   ApiProfileRoute: ApiProfileRoute,
+  ApiSavedSearchesRoute: ApiSavedSearchesRoute,
   ListingsListingIdRoute: ListingsListingIdRoute,
   SignInSplatRoute: SignInSplatRoute,
 }

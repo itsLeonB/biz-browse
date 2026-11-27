@@ -3,12 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SavedListings } from "@/components/saved-listings";
+import { SavedSearches } from "@/components/saved-searches";
 
 export const Route = createFileRoute("/profile")({ component: Profile });
 
 type Mode = "buyer" | "seller";
 function Profile() {
   const [active, setActive] = useState<Mode | null>(null);
+  const [buyerTab, setBuyerTab] = useState<"saved" | "searches">("saved");
   const [status, setStatus] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -99,7 +101,27 @@ function Profile() {
             </Button>
           </div>
           {active === "buyer" ? (
-            <SavedListings />
+            <>
+              <div className="profile-tabs" aria-label="Bagian profil pembeli">
+                <Button
+                  type="button"
+                  variant={buyerTab === "saved" ? "default" : "outline"}
+                  aria-pressed={buyerTab === "saved"}
+                  onClick={() => setBuyerTab("saved")}
+                >
+                  Bisnis tersimpan
+                </Button>
+                <Button
+                  type="button"
+                  variant={buyerTab === "searches" ? "default" : "outline"}
+                  aria-pressed={buyerTab === "searches"}
+                  onClick={() => setBuyerTab("searches")}
+                >
+                  Pencarian tersimpan
+                </Button>
+              </div>
+              {buyerTab === "saved" ? <SavedListings /> : <SavedSearches />}
+            </>
           ) : (
             <section className="profile-panel">
               <h2>Profil penjual</h2>
