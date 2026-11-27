@@ -5,13 +5,33 @@ import { buttonVariants } from "@/components/ui/button";
 
 const homeData = createServerFn().handler(async () => {
   const { getDirectory } = await import("../server/directory.server");
-  return getDirectory({});
+  const data = await getDirectory({});
+  if (!data) throw new Error("Unable to load public listings");
+  return data;
 });
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>) => search,
   beforeLoad: ({ search, location }) => {
-    if (["category", "city", "minPrice", "maxPrice"].some((key) => key in search)) {
+    if (
+      [
+        "q",
+        "category",
+        "city",
+        "operatingModel",
+        "scale",
+        "minPrice",
+        "maxPrice",
+        "minRevenue",
+        "maxRevenue",
+        "minProfit",
+        "maxProfit",
+        "minAge",
+        "maxAge",
+        "sort",
+        "view",
+      ].some((key) => key in search)
+    ) {
       throw redirect({ href: `/explore${location.searchStr}` });
     }
   },
@@ -55,6 +75,16 @@ function Home() {
         </div>
         <search>
           <form className="editorial-search" action="/explore" method="get">
+            <label htmlFor="home-query">
+              Cari bisnis
+              <input
+                id="home-query"
+                name="q"
+                type="search"
+                maxLength={120}
+                placeholder="Nama atau industri"
+              />
+            </label>
             <label htmlFor="home-category">
               Kategori
               <select id="home-category" name="category">

@@ -33,7 +33,7 @@ const listing = {
   staff_count: 6,
   monthly_revenue_amount: null,
   monthly_net_profit_amount: null,
-  public_email: null,
+  public_email: "owner@example.id",
 };
 const directory = {
   listings: [
@@ -47,6 +47,8 @@ const directory = {
   ],
   categories: [{ id: "2", name: "Kuliner" }],
   cities: [{ id: "2", name: "Bandung" }],
+  operatingModels: ["Dikelola pemilik"],
+  scales: ["Satu outlet"],
 };
 
 test("pages reflow, expose named controls, and pass axe with fixture data", async ({ page }) => {
@@ -65,7 +67,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as profile} from './src/routes/profile.tsx';
           import {Route as sell} from './src/routes/sell.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({home,directory,detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,detail,'detail-no-email':detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -91,7 +93,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
               ? 'export default "/styles.css";'
               : args.path.includes("router")
                 ? `export const createRootRoute=o=>o;
-                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>({}),useParams:()=>({listingId:window.listing.id})});
+                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>new URLSearchParams(location.search).get('view')==='list'?{view:'list'}:{},useParams:()=>({listingId:window.listing.id})});
                     export const redirect=()=>{}; export const notFound=()=>{};
                     export const HeadContent=()=>React.createElement('link',{rel:'stylesheet',href:'/styles.css'});
                     export const Outlet=()=>null; export const Scripts=()=>null;
@@ -150,18 +152,23 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else {
       res.setHeader("Content-Type", "text/html");
       res.end(
-        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(listing)};</script><script src="/bundle.js"></script></body></html>`,
+        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};</script><script src="/bundle.js"></script></body></html>`,
       );
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const pageErrors: string[] = [];
+  let currentPage = "";
+  page.on("pageerror", (error) => pageErrors.push(error.stack ?? error.message));
   const retry = async (fn: () => Promise<unknown>) => {
     for (let i = 0; i < 100; i++) {
       const value = await fn().catch(() => null);
       if (value) return value;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw new Error("Browser did not reach expected state");
+    throw new Error(
+      `${currentPage}: browser did not reach expected state${pageErrors.length ? `: ${pageErrors.join("; ")}` : ""}`,
+    );
   };
   try {
     const address = server.address();
@@ -171,6 +178,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "home",
       "directory",
       "detail",
+      "detail-no-email",
       "admin",
       "signIn",
       "profile",
@@ -181,6 +189,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "exploreError",
       "notFound",
     ]) {
+      currentPage = name;
+      pageErrors.length = 0;
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() => evaluate("!!document.querySelector('main h1')"));
       if (name === "admin")
@@ -223,15 +233,65 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await search.getByLabel("Kota/kabupaten").selectOption("2");
         await search.getByRole("button", { name: "Cari bisnis" }).click();
         assert.equal(new URL(page.url()).pathname, "/explore");
-        assert.equal(new URL(page.url()).search, "?category=2&city=2");
+        assert.equal(new URL(page.url()).search, "?q=&category=2&city=2");
         await page.goBack();
         await retry(() => evaluate("!!document.querySelector('main h1')"));
       }
-      if (name === "detail") {
+      if (name === "directory") {
+        const search = page.locator('form[action="/explore"]');
+        await search.getByLabel("Cari bisnis").fill("Warung");
+        await search.getByRole("checkbox", { name: "Kuliner" }).check();
+        await search.getByRole("button", { name: "Terapkan filter" }).click();
+        assert.equal(new URL(page.url()).searchParams.get("q"), "Warung");
+        assert.deepEqual(new URL(page.url()).searchParams.getAll("category"), ["2"]);
+        await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
+        await page.getByRole("link", { name: "Tampilan daftar" }).click();
+        await page.locator(".directory-list-view").waitFor();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({ path: "/tmp/issue25-explore-list-1440.png", fullPage: true });
+        await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
+      }
+      if (name === "detail" || name === "detail-no-email") {
         await page.getByRole("heading", { name: "Tentang usaha ini" }).waitFor();
         assert.equal(await page.getByText("Belum diberikan").count(), 2);
         assert.equal(await page.getByText("Coblong, Bandung").count(), 1);
         assert.equal(await page.getByText("Dikelola pemilik").count(), 1);
+        assert.equal(await page.getByRole("link", { name: "Buka WhatsApp" }).count(), 0);
+        assert.equal(await page.getByRole("link", { name: "Buka email" }).count(), 0);
+        assert.equal(await page.getByLabel("Nama").getAttribute("required"), "");
+        assert.equal(await page.getByLabel("Pesan").getAttribute("required"), "");
+        assert.equal(await page.getByLabel("Anggaran (opsional)").getAttribute("required"), null);
+        assert.equal(
+          await page.getByLabel("Kontak balasan (opsional)").getAttribute("required"),
+          null,
+        );
+        await page.getByLabel("Nama").fill("Sari Uji");
+        await page.getByLabel("Anggaran (opsional)").fill("Rp 250 jt & lebih");
+        await page.getByLabel("Kontak balasan (opsional)").fill("buyer+uji@example.id");
+        await page.getByLabel("Pesan").fill('Saya tertarik & ingin tahu? Harga "final" / café.');
+        await page.getByRole("button", { name: "Siapkan pesan" }).click();
+        const expectedMessage =
+          'Halo, saya Sari Uji. Saya tertarik dengan Warung Mawar Uji.\nAnggaran: Rp 250 jt & lebih.\nKontak balasan: buyer+uji@example.id.\nSaya tertarik & ingin tahu? Harga "final" / café.';
+        assert.equal(
+          await page.getByRole("link", { name: "Buka WhatsApp" }).getAttribute("href"),
+          `https://wa.me/628123456701?text=${encodeURIComponent(expectedMessage)}`,
+        );
+        if (name === "detail") {
+          assert.equal(
+            await page.getByRole("link", { name: "Buka email" }).getAttribute("href"),
+            `mailto:owner@example.id?subject=Pertanyaan%20tentang%20Warung%20Mawar%20Uji&body=${encodeURIComponent(expectedMessage)}`,
+          );
+        } else {
+          assert.equal(await page.getByRole("link", { name: "Buka email" }).count(), 0);
+        }
+        await page.getByLabel("Kontak balasan (opsional)").fill("buyer@@example.id");
+        await page.getByRole("button", { name: "Siapkan pesan" }).click();
+        await page
+          .getByRole("alert")
+          .getByText("Masukkan email atau nomor telepon yang valid.")
+          .waitFor();
+        assert.equal(await page.getByRole("link", { name: "Buka WhatsApp" }).count(), 0);
+        await page.reload();
       }
       if (name === "home" || name === "directory") {
         await page.setViewportSize({ width: 390, height: 900 });
@@ -253,12 +313,15 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         );
         await page.keyboard.press("Enter");
       }
-      for (const width of name === "detail" || name === "sell"
+      for (const width of ["detail", "directory", "sell"].includes(name)
         ? [320, 390, 768, 1440]
         : [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         if ((name === "home" || name === "directory" || name === "profile") && width !== 320) {
           await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });
+        }
+        if (name === "directory" && width !== 320) {
+          await page.screenshot({ path: `/tmp/issue25-explore-${width}.png`, fullPage: true });
         }
         if (name === "detail" && width !== 320) {
           await page.screenshot({ path: `/tmp/issue24-detail-${width}.png`, fullPage: true });
