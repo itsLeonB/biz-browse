@@ -294,7 +294,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       ).toBeVisible();
       await sellerPage.reload();
       await expect(
-        sellerPage.getByText("Alasan admin: Tambahkan rincian aset yang termasuk."),
+        sellerPage.getByText("Alasan status: Tambahkan rincian aset yang termasuk."),
       ).toBeVisible();
       await sellerPage.getByRole("button", { name: "1. Informasi bisnis" }).click();
       await sellerPage
