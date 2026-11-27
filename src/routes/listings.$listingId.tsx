@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -33,6 +34,40 @@ export const Route = createFileRoute("/listings/$listingId")({
 });
 function Listing() {
   const listing = Route.useLoaderData();
+  const [preparedMessage, setPreparedMessage] = useState<string | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const prepareMessage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    const name = String(data.get("name") ?? "").trim();
+    const message = String(data.get("message") ?? "").trim();
+    const budget = String(data.get("budget") ?? "").trim();
+    const replyContact = String(data.get("replyContact") ?? "").trim();
+    if (
+      replyContact &&
+      (replyContact.includes("@")
+        ? !z.email().safeParse(replyContact).success
+        : !/^\+?[0-9 ()-]{8,20}$/.test(replyContact))
+    ) {
+      setContactError("Masukkan email atau nomor telepon yang valid.");
+      setPreparedMessage(null);
+      form.querySelector<HTMLInputElement>("#buyer-reply-contact")?.focus();
+      return;
+    }
+    setContactError(null);
+    setPreparedMessage(
+      [
+        `Halo, saya ${name}. Saya tertarik dengan ${listing.business_name}.`,
+        budget ? `Anggaran: ${budget}.` : "",
+        replyContact ? `Kontak balasan: ${replyContact}.` : "",
+        message,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  };
   const { listingId } = Route.useParams();
   const money = (value: string) => `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value))}`;
   const metric = (label: string, value: string | null, detail: string) => (
@@ -168,17 +203,64 @@ function Listing() {
               {money(listing.asking_price)}
             </h2>
             <p className="detail-muted">Harga dari pemilik, bukan penilaian platform.</p>
-            <a
-              className={buttonVariants({ size: "lg" })}
-              href={`https://wa.me/${listing.whatsapp}`}
-            >
-              <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
-              Hubungi melalui WhatsApp
-            </a>
             <FavoriteButton id={listingId} name={listing.business_name} />
-            {listing.public_email && (
-              <p className="detail-public-email">Email publik: {listing.public_email}</p>
-            )}
+            <section className="detail-enquiry" aria-labelledby="enquiry-heading">
+              <h3 id="enquiry-heading">Tanyakan tentang bisnis ini</h3>
+              <p>Nama dan pesan wajib. Anggaran dan kontak balasan boleh dikosongkan.</p>
+              <form onSubmit={prepareMessage}>
+                <label htmlFor="buyer-name">
+                  Nama <span aria-hidden="true">*</span>
+                </label>
+                <input id="buyer-name" name="name" autoComplete="name" maxLength={100} required />
+                <label htmlFor="buyer-budget">Anggaran (opsional)</label>
+                <input id="buyer-budget" name="budget" maxLength={100} />
+                <label htmlFor="buyer-reply-contact">Kontak balasan (opsional)</label>
+                <input
+                  id="buyer-reply-contact"
+                  name="replyContact"
+                  autoComplete="email"
+                  aria-describedby={contactError ? "reply-contact-error" : undefined}
+                />
+                {contactError && (
+                  <p id="reply-contact-error" role="alert">
+                    {contactError}
+                  </p>
+                )}
+                <label htmlFor="buyer-message">
+                  Pesan <span aria-hidden="true">*</span>
+                </label>
+                <textarea id="buyer-message" name="message" rows={4} maxLength={2000} required />
+                <button className={buttonVariants({ size: "lg" })} type="submit">
+                  Siapkan pesan
+                </button>
+              </form>
+              <p className="detail-muted">
+                Rincian listing dan kontak penjual yang disetujui bersifat publik. Pesan hanya
+                disiapkan di perangkat Anda; AlihUsaha tidak menyimpan atau mengirimkannya.
+              </p>
+              {preparedMessage && (
+                <div className="detail-enquiry-actions" aria-live="polite">
+                  <p>Pesan siap. Periksa lalu kirim melalui aplikasi Anda.</p>
+                  <a
+                    className={buttonVariants({ size: "lg" })}
+                    href={`https://wa.me/${listing.whatsapp}?text=${encodeURIComponent(preparedMessage)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <MessageCircleIcon data-icon="inline-start" aria-hidden="true" />
+                    Buka WhatsApp
+                  </a>
+                  {listing.public_email && z.email().safeParse(listing.public_email).success && (
+                    <a
+                      className={buttonVariants({ variant: "outline", size: "lg" })}
+                      href={`mailto:${listing.public_email}?subject=${encodeURIComponent(`Pertanyaan tentang ${listing.business_name}`)}&body=${encodeURIComponent(preparedMessage)}`}
+                    >
+                      Buka email
+                    </a>
+                  )}
+                </div>
+              )}
+            </section>
             <Alert role="note">
               <InfoIcon aria-hidden="true" />
               <AlertTitle>Tentang informasi listing</AlertTitle>

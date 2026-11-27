@@ -33,7 +33,7 @@ const listing = {
   staff_count: 6,
   monthly_revenue_amount: null,
   monthly_net_profit_amount: null,
-  public_email: null,
+  public_email: "owner@example.id",
 };
 const directory = {
   listings: [
@@ -64,7 +64,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
           import {Route as profile} from './src/routes/profile.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({home,directory,detail,admin,signIn,profile,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,detail,'detail-no-email':detail,admin,signIn,profile,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -149,7 +149,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else {
       res.setHeader("Content-Type", "text/html");
       res.end(
-        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(listing)};</script><script src="/bundle.js"></script></body></html>`,
+        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};</script><script src="/bundle.js"></script></body></html>`,
       );
     }
   });
@@ -170,6 +170,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       "home",
       "directory",
       "detail",
+      "detail-no-email",
       "admin",
       "signIn",
       "profile",
@@ -204,11 +205,47 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.goBack();
         await retry(() => evaluate("!!document.querySelector('main h1')"));
       }
-      if (name === "detail") {
+      if (name === "detail" || name === "detail-no-email") {
         await page.getByRole("heading", { name: "Tentang usaha ini" }).waitFor();
         assert.equal(await page.getByText("Belum diberikan").count(), 2);
         assert.equal(await page.getByText("Coblong, Bandung").count(), 1);
         assert.equal(await page.getByText("Dikelola pemilik").count(), 1);
+        assert.equal(await page.getByRole("link", { name: "Buka WhatsApp" }).count(), 0);
+        assert.equal(await page.getByRole("link", { name: "Buka email" }).count(), 0);
+        assert.equal(await page.getByLabel("Nama").getAttribute("required"), "");
+        assert.equal(await page.getByLabel("Pesan").getAttribute("required"), "");
+        assert.equal(await page.getByLabel("Anggaran (opsional)").getAttribute("required"), null);
+        assert.equal(
+          await page.getByLabel("Kontak balasan (opsional)").getAttribute("required"),
+          null,
+        );
+        await page.getByLabel("Nama").fill("Sari Uji");
+        await page.getByLabel("Anggaran (opsional)").fill("Rp 250 jt & lebih");
+        await page.getByLabel("Kontak balasan (opsional)").fill("buyer+uji@example.id");
+        await page.getByLabel("Pesan").fill('Saya tertarik & ingin tahu? Harga "final" / café.');
+        await page.getByRole("button", { name: "Siapkan pesan" }).click();
+        const expectedMessage =
+          'Halo, saya Sari Uji. Saya tertarik dengan Warung Mawar Uji.\nAnggaran: Rp 250 jt & lebih.\nKontak balasan: buyer+uji@example.id.\nSaya tertarik & ingin tahu? Harga "final" / café.';
+        assert.equal(
+          await page.getByRole("link", { name: "Buka WhatsApp" }).getAttribute("href"),
+          `https://wa.me/628123456701?text=${encodeURIComponent(expectedMessage)}`,
+        );
+        if (name === "detail") {
+          assert.equal(
+            await page.getByRole("link", { name: "Buka email" }).getAttribute("href"),
+            `mailto:owner@example.id?subject=Pertanyaan%20tentang%20Warung%20Mawar%20Uji&body=${encodeURIComponent(expectedMessage)}`,
+          );
+        } else {
+          assert.equal(await page.getByRole("link", { name: "Buka email" }).count(), 0);
+        }
+        await page.getByLabel("Kontak balasan (opsional)").fill("buyer@@example.id");
+        await page.getByRole("button", { name: "Siapkan pesan" }).click();
+        await page
+          .getByRole("alert")
+          .getByText("Masukkan email atau nomor telepon yang valid.")
+          .waitFor();
+        assert.equal(await page.getByRole("link", { name: "Buka WhatsApp" }).count(), 0);
+        await page.reload();
       }
       if (name === "home" || name === "directory") {
         await page.setViewportSize({ width: 390, height: 900 });
