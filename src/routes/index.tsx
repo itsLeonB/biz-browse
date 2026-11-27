@@ -31,29 +31,60 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const { categories, listings } = Route.useLoaderData();
+  const { categories, cities, listings } = Route.useLoaderData();
   return (
     <main id="main-content" tabIndex={-1} className="home-shell">
-      <section className="editorial-hero">
-        <div>
-          <span>Marketplace bisnis Indonesia</span>
-          <h1>
-            Bisnis yang tepat.
-            <br />
-            <em>Babak baru Anda.</em>
-          </h1>
-          <p>
-            Temukan bisnis yang siap beralih tangan dan bicarakan peluangnya langsung dengan
-            pemilik.
-          </p>
-          <a className="hero-action" href="/explore">
-            Cari bisnis
-          </a>
+      <section className="home-hero" aria-label="Cari bisnis">
+        <div className="editorial-hero">
+          <div>
+            <span>Marketplace bisnis Indonesia</span>
+            <h1>
+              Bisnis yang tepat.
+              <br />
+              <em>Babak baru Anda.</em>
+            </h1>
+            <p>
+              Temukan bisnis yang siap beralih tangan dan bicarakan peluangnya langsung dengan
+              pemilik.
+            </p>
+            <a className="hero-action" href="/explore">
+              Cari bisnis
+            </a>
+          </div>
         </div>
+        <search>
+          <form className="editorial-search" action="/explore" method="get">
+            <label htmlFor="home-category">
+              Kategori
+              <select id="home-category" name="category">
+                <option value="">Semua kategori</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="home-city">
+              Kota/kabupaten
+              <select id="home-city" name="city">
+                <option value="">Semua kota/kabupaten</option>
+                {cities.map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {city.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit">Cari bisnis</button>
+          </form>
+        </search>
       </section>
       <section className="home-section" aria-labelledby="category-heading">
         <p className="eyebrow">TEMUKAN PELUANG</p>
-        <h2 id="category-heading">Jelajahi berdasarkan kategori</h2>
+        <h2 id="category-heading">
+          Jelajahi peluang <em>sesuai tujuan Anda.</em>
+        </h2>
         <p>Pilih bidang usaha untuk melihat bisnis yang tersedia.</p>
         <ul className="home-categories">
           {categories.map((category) => (
@@ -71,7 +102,10 @@ function Home() {
       {listings.length > 0 && (
         <section className="home-section" aria-labelledby="recent-heading">
           <p className="eyebrow">BISNIS TERSEDIA</p>
-          <h2 id="recent-heading">Jelajahi bisnis</h2>
+          <h2 id="recent-heading">
+            Peluang bisnis <em>untuk Anda.</em>
+          </h2>
+          <p>Informasi dan harga berasal dari pemilik bisnis.</p>
           <ul className="home-listings">
             {listings.slice(0, 3).map((listing) => (
               <li key={listing.id}>
@@ -103,6 +137,47 @@ function Home() {
           </ul>
         </section>
       )}
+      <section className="home-section home-guide" aria-labelledby="guide-heading">
+        <h2 id="guide-heading">Mulai dari tujuan Anda</h2>
+        <p>Langkah untuk menemukan bisnis yang tepat.</p>
+        <ol>
+          <li>
+            <strong>Cari bisnis</strong>
+            <p>Jelajahi kategori, lokasi, dan harga yang sesuai.</p>
+          </li>
+          <li>
+            <strong>Hubungi pemilik</strong>
+            <p>Pelajari detail bisnis dan hubungi pemilik secara langsung.</p>
+          </li>
+          <li>
+            <strong>Lakukan pemeriksaan</strong>
+            <p>Periksa informasi dan dokumen secara mandiri sebelum bertransaksi.</p>
+          </li>
+        </ol>
+      </section>
+      <section className="home-section home-advice" aria-labelledby="advice-heading">
+        <h2 id="advice-heading">
+          Keputusan yang lebih <em>terinformasi.</em>
+        </h2>
+        <p>
+          Informasi bisnis berasal dari pemilik. Lakukan pemeriksaan independen sebelum
+          bertransaksi.
+        </p>
+        <div>
+          <article>
+            <h3>Informasi dari pemilik</h3>
+            <p>Tinjau harga dan rincian yang disampaikan pada setiap listing.</p>
+          </article>
+          <article>
+            <h3>Hubungi langsung</h3>
+            <p>Tanyakan hal yang belum jelas kepada pemilik bisnis.</p>
+          </article>
+          <article>
+            <h3>Periksa secara mandiri</h3>
+            <p>Gunakan bantuan profesional independen sesuai kebutuhan Anda.</p>
+          </article>
+        </div>
+      </section>
       <section className="home-section home-discover">
         <div>
           <p className="eyebrow">BISNIS UNTUK ANDA</p>

@@ -109,8 +109,13 @@ function Directory() {
     );
   return (
     <main id="main-content" tabIndex={-1} className="page-shell">
-      <div className="page-intro">
-        <h1>Temukan bisnis untuk Anda.</h1>
+      <div className="page-intro directory-intro">
+        <p className="directory-crumb">
+          <a href="/">Beranda</a> / Jelajahi bisnis
+        </p>
+        <h1>
+          Temukan bisnis <em>untuk Anda.</em>
+        </h1>
         <p>
           Jelajahi bisnis yang dijual di Indonesia. Lihat detail dan harga yang diminta, lalu bicara
           langsung dengan pemilik.
@@ -179,7 +184,7 @@ function Directory() {
             </FieldGroup>
           </form>
         </search>
-        <section aria-labelledby="results-heading" className="min-w-0">
+        <section aria-labelledby="results-heading" className="directory-results min-w-0">
           <div className="results-heading">
             <h2 id="results-heading">Bisnis yang tersedia</h2>
             <p className="muted-copy">

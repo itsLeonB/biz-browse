@@ -72,6 +72,20 @@ function Root({ children }: { children: ReactNode }) {
                   Admin
                 </Link>
               </div>
+              <details className="mobile-navigation">
+                <summary>Menu</summary>
+                <div className="mobile-navigation-links">
+                  <Link to="/" reloadDocument>
+                    Beranda
+                  </Link>
+                  <Link to="/explore" reloadDocument>
+                    Jelajahi bisnis
+                  </Link>
+                  <Link to="/admin" reloadDocument>
+                    Admin
+                  </Link>
+                </div>
+              </details>
             </nav>
           </header>
           {children}

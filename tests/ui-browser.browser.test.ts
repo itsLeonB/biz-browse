@@ -171,6 +171,36 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       if (name === "admin")
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
+      if (name === "home") {
+        const search = page.locator('form[action="/explore"]');
+        await search.getByLabel("Kategori").selectOption("2");
+        await search.getByLabel("Kota/kabupaten").selectOption("2");
+        await search.getByRole("button", { name: "Cari bisnis" }).click();
+        assert.equal(new URL(page.url()).pathname, "/explore");
+        assert.equal(new URL(page.url()).search, "?category=2&city=2");
+        await page.goBack();
+        await retry(() => evaluate("!!document.querySelector('main h1')"));
+      }
+      if (name === "home" || name === "directory") {
+        await page.setViewportSize({ width: 390, height: 900 });
+        const menu = page.getByText("Menu", { exact: true });
+        await menu.focus();
+        await page.keyboard.press("Enter");
+        assert.equal(
+          await page
+            .locator(".mobile-navigation")
+            .evaluate((element: HTMLDetailsElement) => element.open),
+          true,
+        );
+        assert.equal(
+          await page
+            .locator(".mobile-navigation")
+            .getByRole("link", { name: "Jelajahi bisnis" })
+            .isVisible(),
+          true,
+        );
+        await page.keyboard.press("Enter");
+      }
       for (const width of [320, 390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         if ((name === "home" || name === "directory") && width !== 320) {
