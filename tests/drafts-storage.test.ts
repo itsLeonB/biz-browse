@@ -75,10 +75,6 @@ test(
         business_scale: "Satu outlet",
         district: "Kecamatan Uji",
         sale_reason: "Pindah kota",
-        business_age_years: "9",
-        staff_count: "5",
-        monthly_revenue_amount: "",
-        monthly_net_profit_amount: "",
         public_email: "pemilik@example.test",
         public_email_approved: false,
       });

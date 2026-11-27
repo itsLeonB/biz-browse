@@ -29,6 +29,7 @@ test("directory URLs keep repeated filters and normalize encoded legacy arrays",
     sort: "name-asc",
     view: "grid",
   });
+  assert.deepEqual(normalizeDirectorySearch(criteria ?? {}), criteria);
   assert.equal(
     directorySearchToUrl(criteria ?? {}),
     "?q=kopi&category=2&city=2&city=3&operatingModel=Hybrid&scale=Menengah&sort=name-asc&view=grid",
