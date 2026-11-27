@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CompareRouteImport } from './routes/compare'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ApiComparisonRouteImport } from './routes/api.comparison'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
@@ -33,6 +35,11 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
@@ -41,6 +48,11 @@ const ExploreRoute = ExploreRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiComparisonRoute = ApiComparisonRouteImport.update({
+  id: '/api/comparison',
+  path: '/api/comparison',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
@@ -94,8 +106,10 @@ const ApiDraftsListingIdUnpublishRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -109,8 +123,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -125,8 +141,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
@@ -142,8 +160,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -157,8 +177,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -172,8 +194,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
@@ -188,8 +212,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CompareRoute: typeof CompareRoute
   ExploreRoute: typeof ExploreRoute
   ProfileRoute: typeof ProfileRoute
+  ApiComparisonRoute: typeof ApiComparisonRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
   ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
@@ -214,6 +240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/explore': {
       id: '/explore'
       path: '/explore'
@@ -226,6 +259,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/comparison': {
+      id: '/api/comparison'
+      path: '/api/comparison'
+      fullPath: '/api/comparison'
+      preLoaderRoute: typeof ApiComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/drafts': {
@@ -323,8 +363,10 @@ const ApiPhotosRouteWithChildren = ApiPhotosRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CompareRoute: CompareRoute,
   ExploreRoute: ExploreRoute,
   ProfileRoute: ProfileRoute,
+  ApiComparisonRoute: ApiComparisonRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
   ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,

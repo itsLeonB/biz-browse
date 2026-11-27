@@ -12,6 +12,7 @@ import {
   CalendarDaysIcon,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
+import { CompareControl } from "@/components/comparison";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -176,6 +177,7 @@ function Listing() {
               Hubungi melalui WhatsApp
             </a>
             <FavoriteButton id={listingId} name={listing.business_name} />
+            <CompareControl id={listingId} name={listing.business_name} />
             {listing.public_email && (
               <p className="detail-public-email">Email publik: {listing.public_email}</p>
             )}

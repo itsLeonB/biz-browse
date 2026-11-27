@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { MapPinIcon, SearchIcon, StoreIcon } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
+import { CompareControl } from "@/components/comparison";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -249,6 +250,7 @@ function Directory() {
                     </Card>
                   </a>
                   <FavoriteButton id={listing.id} name={listing.business_name} />
+                  <CompareControl id={listing.id} name={listing.business_name} />
                 </li>
               ))}
             </ul>

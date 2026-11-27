@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   test: {
     include: [
-      "tests/{admin-browser-support,browser-diagnostics,clerk-http-support,auth,separator,test-compose,directory,favorites,http,migrations,drafts-storage,photo-deletion,photos}.test.ts",
+      "tests/{admin-browser-support,browser-diagnostics,clerk-http-support,auth,separator,test-compose,directory,favorites,http,migrations,drafts-storage,photo-deletion,photos,public-comparison}.test.ts",
     ],
     fileParallelism: false,
   },

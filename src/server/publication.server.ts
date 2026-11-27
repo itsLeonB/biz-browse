@@ -96,6 +96,43 @@ type PublicListing = {
   monthly_net_profit_amount: string | null;
   public_email: string | null;
 };
+export async function getPublicComparisonListings(ids: string[]) {
+  const sql = db();
+  try {
+    return await sql<
+      {
+        id: string;
+        business_name: string;
+        category: string;
+        city: string;
+        district: string;
+        asking_price: string;
+        operating_model: string;
+        business_scale: string;
+        business_age_years: number | null;
+        staff_count: number | null;
+        monthly_revenue_amount: string | null;
+        monthly_net_profit_amount: string | null;
+        revenue_amount: string | null;
+        revenue_period: string;
+        revenue_meaning: string;
+        profit_amount: string | null;
+        profit_period: string;
+        profit_meaning: string;
+      }[]
+    >`SELECT l.id::text, l.business_name, c.name AS category, city.name AS city, l.district,
+        l.asking_price::text, l.operating_model, l.business_scale, l.business_age_years, l.staff_count,
+        l.monthly_revenue_amount::text, l.monthly_net_profit_amount::text,
+        l.revenue_amount::text, l.revenue_period, l.revenue_meaning,
+        l.profit_amount::text, l.profit_period, l.profit_meaning
+      FROM listings l JOIN categories c ON c.id = l.category_id JOIN cities city ON city.id = l.city_id
+      WHERE l.id = ANY(${ids}::uuid[]) AND l.published
+      ORDER BY array_position(${ids}::uuid[], l.id)`;
+  } finally {
+    await sql.end();
+  }
+}
+
 export async function getPublicListing(id: string): Promise<PublicListing | null> {
   const sql = db();
   try {

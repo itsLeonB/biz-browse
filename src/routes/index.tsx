@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { FavoriteButton } from "@/components/favorite-button";
+import { CompareControl } from "@/components/comparison";
 import { buttonVariants } from "@/components/ui/button";
 
 const homeData = createServerFn().handler(async () => {
@@ -134,6 +135,7 @@ function Home() {
                   </div>
                 </a>
                 <FavoriteButton id={listing.id} name={listing.business_name} />
+                <CompareControl id={listing.id} name={listing.business_name} />
               </li>
             ))}
           </ul>

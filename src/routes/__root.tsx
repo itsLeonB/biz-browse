@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/r
 import { StoreIcon } from "lucide-react";
 import stylesheet from "../styles.css?url";
 import { buttonVariants } from "@/components/ui/button";
+import { ComparisonBar } from "@/components/comparison";
 import {
   Empty,
   EmptyHeader,
@@ -91,6 +92,7 @@ function Root({ children }: { children: ReactNode }) {
             </nav>
           </header>
           {children}
+          <ComparisonBar />
           <footer className="site-footer">
             <div>
               <p>Bisnis yang dijual di Indonesia.</p>
