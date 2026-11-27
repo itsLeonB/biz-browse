@@ -193,6 +193,82 @@ test(
 );
 
 test(
+  "published revision storage preserves legacy listings and rolls back on an isolated schema",
+  { skip: !url, timeout: 30000 },
+  async () => {
+    assert.ok(url);
+    const schema = `published_revision_migration_${process.pid}_${Date.now()}`;
+    const dir = await mkdtemp(join(tmpdir(), "published-revision-migration-"));
+    const sql = postgres(url, { max: 1 });
+    const env = { ...process.env, DATABASE_URL: url };
+    const args = [
+      "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+      "up",
+      "--migrations-dir",
+      dir,
+      "--schema",
+      schema,
+      "--create-schema",
+    ];
+    try {
+      const migrationFiles = [
+        "1794983015408_initial.sql",
+        "1795769751844_acquisition-listing-details.sql",
+        "1795771800000_seller-draft-ownership.sql",
+        "1795777375510_seller-submission-review.sql",
+        "1795779368624_published-listing-revisions.sql",
+      ];
+      for (const [index, file] of migrationFiles.entries())
+        await copyFile(`db/${file}`, join(dir, `${String(index + 1).padStart(3, "0")}_${file}`));
+      await exec(process.execPath, args, { env, timeout: 15000 });
+      const legacy = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name, published, price_excludes, revenue_period, revenue_meaning) VALUES ('Legacy public listing', true, 'Properti', 'per kuartal', 'Penjualan kotor') RETURNING id`,
+      );
+      const values = await sql.unsafe(
+        `SELECT id, owner_user_id, publication_version, price_excludes, revenue_period, revenue_meaning FROM "${schema}".listings WHERE id = '${legacy[0].id}'`,
+      );
+      assert.deepEqual(
+        [
+          values[0].id,
+          values[0].owner_user_id,
+          values[0].publication_version,
+          values[0].price_excludes,
+          values[0].revenue_period,
+          values[0].revenue_meaning,
+        ],
+        [legacy[0].id, null, "0", "Properti", "per kuartal", "Penjualan kotor"],
+      );
+      await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env, timeout: 15000 });
+      assert.equal(
+        (
+          await sql.unsafe(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = '${schema}' AND table_name = 'listings' AND column_name = 'publication_version'`,
+          )
+        ).length,
+        0,
+      );
+      assert.equal(
+        (
+          await sql.unsafe(
+            `SELECT table_name FROM information_schema.tables WHERE table_schema = '${schema}' AND table_name IN ('listing_revisions', 'listing_revision_photos')`,
+          )
+        ).length,
+        0,
+      );
+      assert.equal(
+        (await sql.unsafe(`SELECT id FROM "${schema}".listings WHERE id = '${legacy[0].id}'`))
+          .length,
+        1,
+      );
+    } finally {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await sql.end();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   "migrations install once, roll back failures, and reject concurrent runs",
   { skip: !url, timeout: 30000 },
   async () => {

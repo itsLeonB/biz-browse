@@ -55,7 +55,7 @@ const directory = {
 };
 
 test("pages reflow, expose named controls, and pass axe with fixture data", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   if (!stylesheet) throw new Error("Run npm run build before UI checks");
   const bundle = await build({
     stdin: {
@@ -120,6 +120,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
   const require = createRequire(import.meta.url);
   const axe = await readFile(require.resolve("axe-core/axe.min.js"));
   const savedSearchRows: { id: string; name: string; criteria: Record<string, unknown> }[] = [];
+  let fixtureUnpublished = false;
+  let fixtureUnpublishFails = false;
   const server = createServer((req, res) => {
     if (req.url === "/bundle.js") {
       res.setHeader("Content-Type", "text/javascript");
@@ -174,6 +176,10 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/api/profile") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ active: "buyer" }));
+    } else if (req.url?.match(/^\/api\/drafts\/[^/]+\/unpublish$/)) {
+      res.statusCode = fixtureUnpublishFails ? 500 : 200;
+      if (!fixtureUnpublishFails) fixtureUnpublished = true;
+      res.end(fixtureUnpublishFails ? "Failed" : "Unpublished");
     } else if (req.url === "/api/drafts") {
       res.setHeader("Content-Type", "application/json");
       if (req.method === "POST") {
@@ -183,18 +189,29 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         setTimeout(() => res.end(JSON.stringify({ id })), 500);
       } else {
         const admin = req.headers.cookie?.includes("ui-page=admin");
+        const seller = req.headers.cookie?.includes("ui-page=sell");
         res.end(
           JSON.stringify(
-            admin
+            admin || seller
               ? {
                   ...directory,
                   listings: [
                     {
                       ...listing,
-                      review_status: "pending",
-                      review_reason: null,
+                      review_status: seller && fixtureUnpublished ? "returned" : "pending",
+                      review_reason:
+                        seller && fixtureUnpublished
+                          ? "Listing ditarik dari publik. Revisi tetap tersimpan dan dapat diedit."
+                          : null,
+                      publication_version: 1,
                       owner_user_id: "seller",
-                      published: false,
+                      public_content: {
+                        business_name: "Warung Mawar versi publik",
+                        description: "Deskripsi publik yang disetujui.",
+                        asking_price: "90000000",
+                        whatsapp: "628123456700",
+                      },
+                      published: seller ? !fixtureUnpublished : true,
                     },
                   ],
                 }
@@ -267,7 +284,14 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
         await page.getByRole("button", { name: /Warung Mawar Uji/ }).click();
         await page.getByRole("heading", { name: "Tinjauan pengajuan" }).waitFor();
-        await page.getByRole("img", { name: "Foto bisnis 1" }).waitFor();
+        await page.getByRole("img", { name: "Foto publik 1" }).waitFor();
+        await expect(
+          page.getByRole("heading", { name: "Versi publik saat ini", exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText("Warung Mawar versi publik")).toBeVisible();
+        await expect(
+          page.getByRole("heading", { name: "Foto revisi yang diajukan" }),
+        ).toBeVisible();
         await page.getByLabel("Alasan pengembalian kepada penjual").focus();
         await page.keyboard.type("Lengkapi rincian aset.");
         await page.getByRole("button", { name: "Kembalikan dengan alasan" }).focus();
@@ -293,6 +317,22 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.screenshot({ path: "/tmp/issue30-sell-step3-390.png", fullPage: true });
         await page.getByRole("button", { name: "Lanjut" }).click();
         await page.getByRole("heading", { name: "Pratinjau dan kesiapan" }).waitFor();
+        await expect(
+          page.getByRole("status").filter({ hasText: "Revisi menunggu tinjauan" }),
+        ).toBeVisible();
+        const unpublish = page.getByRole("button", { name: "Tarik listing dari publik" });
+        await unpublish.focus();
+        fixtureUnpublishFails = true;
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("status").filter({ hasText: "Listing sudah berubah" }),
+        ).toBeVisible();
+        fixtureUnpublishFails = false;
+        await unpublish.click();
+        await expect(
+          page.getByRole("status").filter({ hasText: "Listing tidak lagi publik" }),
+        ).toBeVisible();
+        await expect(page.getByRole("button", { name: "Kirim untuk ditinjau" })).toHaveCount(0);
         for (const width of [390, 768, 1440]) {
           await page.setViewportSize({ width, height: 900 });
           await page.screenshot({ path: `/tmp/issue30-sell-preview-${width}.png`, fullPage: true });

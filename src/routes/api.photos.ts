@@ -17,7 +17,12 @@ export const Route = createFileRoute("/api/photos")({
           return new Response("Forbidden", { status: 403 });
         const listing = uuid.safeParse(new URL(request.url).searchParams.get("listing"));
         if (!listing.success) return new Response("Invalid listing", { status: 400 });
-        const photos = await listPhotos(listing.data, userId ?? undefined, admin);
+        const photos = await listPhotos(
+          listing.data,
+          userId ?? undefined,
+          admin,
+          new URL(request.url).searchParams.get("version") ?? undefined,
+        );
         return photos
           ? Response.json(photos, { headers: { "Cache-Control": "no-store" } })
           : new Response("Not found", { status: 404 });

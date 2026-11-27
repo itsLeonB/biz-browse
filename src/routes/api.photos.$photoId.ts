@@ -35,7 +35,7 @@ export const Route = createFileRoute("/api/photos/$photoId")({
         const result = await deletePhoto(params.photoId, userId ?? undefined, admin);
         if (result === "last-published-photo")
           return Response.json({ code: "LAST_PUBLISHED_PHOTO" }, { status: 409 });
-        return result === "deleted"
+        return result === "deleted" || result === "revision-photo-removed"
           ? new Response(null, { status: 204 })
           : new Response("Not found", { status: 404 });
       },

@@ -31,7 +31,7 @@ export const Route = createFileRoute("/admin")({
   component: Admin,
 });
 
-type Draft = Record<string, string | boolean | null>;
+type Draft = Record<string, string | boolean | null | Record<string, unknown>>;
 type Data = {
   listings: Draft[];
   categories: { id: string; name: string }[];
@@ -61,8 +61,17 @@ const fields = [
   ["profit_period", "Periode laba"],
   ["profit_meaning", "Arti laba"],
 ];
-function Photos({ listingId, readOnly = false }: { listingId: string; readOnly?: boolean }) {
+function Photos({
+  listingId,
+  readOnly = false,
+  revisionPending = false,
+}: {
+  listingId: string;
+  readOnly?: boolean;
+  revisionPending?: boolean;
+}) {
   const [photos, setPhotos] = useState<{ id: string }[]>([]);
+  const [publicPhotos, setPublicPhotos] = useState<{ id: string }[]>([]);
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
   const uploadInProgress = useRef(false);
@@ -73,10 +82,18 @@ function Photos({ listingId, readOnly = false }: { listingId: string; readOnly?:
     if (!response.ok) throw new Error();
     const next = (await response.json()) as { id: string }[];
     if (version === loadVersion.current) setPhotos(next);
+    if (revisionPending) {
+      const approved = await fetch(
+        `/api/photos?listing=${encodeURIComponent(listingId)}&version=public`,
+      );
+      if (!approved.ok) throw new Error();
+      if (version === loadVersion.current)
+        setPublicPhotos((await approved.json()) as { id: string }[]);
+    }
   }
   useEffect(() => {
     load().catch(() => setMessage("Foto tidak dapat dimuat."));
-  }, [listingId]);
+  }, [listingId, revisionPending]);
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (uploadInProgress.current) return;
@@ -131,7 +148,28 @@ function Photos({ listingId, readOnly = false }: { listingId: string; readOnly?:
   }
   return (
     <section aria-labelledby="photos-heading">
-      <h2 id="photos-heading">Foto yang disetujui pemilik</h2>
+      <h2 id="photos-heading">
+        {revisionPending ? "Foto revisi yang diajukan" : "Foto yang disetujui pemilik"}
+      </h2>
+      {revisionPending && (
+        <div>
+          <h3>Foto versi publik saat ini</h3>
+          <ul className="admin-photos">
+            {publicPhotos.map((photo, index) => (
+              <li key={photo.id}>
+                <img
+                  src={`/api/photos/${photo.id}`}
+                  alt={`Foto publik ${index + 1}`}
+                  width="400"
+                  height="300"
+                  loading="lazy"
+                />
+              </li>
+            ))}
+          </ul>
+          <h3>Foto revisi yang menunggu tinjauan</h3>
+        </div>
+      )}
       <ul className="admin-photos">
         {photos.map((photo, index) => (
           <li key={photo.id}>
@@ -307,7 +345,9 @@ function Admin() {
       setReviewReason("");
       await refresh(
         action === "approve"
-          ? "Listing disetujui dan kini publik."
+          ? draft.published
+            ? "Listing disetujui dan kini publik."
+            : "Revisi disetujui. Listing tetap tidak publik."
           : "Listing dikembalikan kepada penjual.",
       );
     } catch {
@@ -330,6 +370,10 @@ function Admin() {
       setBusy(false);
     }
   }
+  const publicContent =
+    typeof draft.public_content === "object" && draft.public_content !== null
+      ? draft.public_content
+      : undefined;
   return (
     <main id="main-content" tabIndex={-1} className="page-shell">
       <header className="admin-heading">
@@ -404,7 +448,7 @@ function Admin() {
                     }}
                   >
                     <span className="line-clamp-2">
-                      {item.business_name || "Draf tanpa nama"}{" "}
+                      {String(item.business_name || "Draf tanpa nama")}{" "}
                       <span className="sr-only">{item.published ? "(publik)" : "(pribadi)"}</span>
                     </span>
                     <Badge aria-hidden="true" variant={item.published ? "default" : "outline"}>
@@ -437,6 +481,47 @@ function Admin() {
                       : "Draf pribadi"}
             </Badge>
           </div>
+          {draft.review_status === "pending" && publicContent && (
+            <section className="editor-section" aria-labelledby="approved-version-heading">
+              <h2 id="approved-version-heading">Versi publik saat ini</h2>
+              <dl>
+                <dt>Judul</dt>
+                <dd>{String(publicContent.business_name ?? "")}</dd>
+                <dt>Harga</dt>
+                <dd>Rp {String(publicContent.asking_price ?? "")}</dd>
+                <dt>WhatsApp</dt>
+                <dd>{String(publicContent.whatsapp ?? "")}</dd>
+                <dt>Email publik</dt>
+                <dd>
+                  {publicContent.public_email_approved
+                    ? String(publicContent.public_email ?? "")
+                    : "Tidak ada"}
+                </dd>
+                <dt>Aset termasuk</dt>
+                <dd>{String(publicContent.price_includes ?? "")}</dd>
+                <dt>Tidak termasuk</dt>
+                <dd>{String(publicContent.price_excludes ?? "")}</dd>
+                <dt>Pendapatan lama</dt>
+                <dd>
+                  {publicContent.revenue_amount == null
+                    ? "Tidak diberikan"
+                    : `Rp ${String(publicContent.revenue_amount)} · ${String(publicContent.revenue_period)} · ${String(publicContent.revenue_meaning)}`}
+                </dd>
+                <dt>Laba lama</dt>
+                <dd>
+                  {publicContent.profit_amount == null
+                    ? "Tidak diberikan"
+                    : `Rp ${String(publicContent.profit_amount)} · ${String(publicContent.profit_period)} · ${String(publicContent.profit_meaning)}`}
+                </dd>
+                <dt>Deskripsi</dt>
+                <dd>{String(publicContent.description ?? "")}</dd>
+              </dl>
+              <p>
+                Form di bawah menampilkan revisi yang diajukan. Bandingkan dengan versi publik
+                sebelum memilih tindakan.
+              </p>
+            </section>
+          )}
           {draft.review_status === "pending" && (
             <Alert role="note">
               <InfoIcon aria-hidden="true" />
@@ -571,6 +656,7 @@ function Admin() {
               key={draft.id}
               listingId={draft.id}
               readOnly={draft.review_status === "pending"}
+              revisionPending={draft.published === true && draft.review_status === "pending"}
             />
           )}
           {draft.id && draft.review_status === "pending" && (

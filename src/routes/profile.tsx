@@ -169,9 +169,11 @@ function Profile() {
                       </a>{" "}
                       —{" "}
                       {listing.review_status === "pending"
-                        ? "Menunggu tinjauan"
+                        ? listing.published
+                          ? "Revisi menunggu tinjauan; versi saat ini publik"
+                          : "Menunggu tinjauan; belum publik"
                         : listing.review_status === "returned"
-                          ? `Dikembalikan: ${listing.review_reason || "lihat alasan admin"}`
+                          ? `${listing.published ? "Versi saat ini publik. " : ""}Dikembalikan: ${listing.review_reason || "lihat alasan admin"}`
                           : listing.published
                             ? "Publik"
                             : "Draf pribadi"}

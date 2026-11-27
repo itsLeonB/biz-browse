@@ -58,12 +58,22 @@ export async function publish(id: string) {
   }
 }
 
-export async function unpublish(id: string) {
+export async function unpublish(id: string, ownerUserId?: string) {
   const sql = db();
   try {
-    const rows =
-      await sql`UPDATE listings SET published = false, review_status = 'draft', updated_at = now() WHERE id = ${id} AND review_status <> 'pending' RETURNING id`;
-    return rows.length > 0;
+    return await sql.begin(async (tx) => {
+      const rows =
+        await tx`SELECT owner_user_id, published FROM listings WHERE id = ${id} FOR UPDATE`;
+      if (
+        !rows.length ||
+        !rows[0].published ||
+        (ownerUserId && rows[0].owner_user_id !== ownerUserId)
+      )
+        return false;
+      await tx`UPDATE listings SET published = false, publication_version = publication_version + 1, updated_at = now() WHERE id = ${id}`;
+      await tx`UPDATE listing_revisions SET status = 'returned', reason = 'Listing ditarik dari publik. Revisi tetap tersimpan dan dapat diedit.', updated_at = now() WHERE listing_id = ${id} AND status = 'pending'`;
+      return true;
+    });
   } finally {
     await sql.end();
   }

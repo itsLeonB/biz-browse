@@ -111,6 +111,13 @@ test(
         undefined,
         true,
       );
+      assert.equal(
+        (
+          await sql`SELECT count(*)::int AS count FROM listing_photos WHERE listing_id = ${listing.id}`
+        ).at(0)?.count,
+        2,
+        "the concurrent-delete case starts with two stored photos",
+      );
       const lockSql = postgres(database, { max: 1 });
       let releaseLock!: () => void;
       let locked!: () => void;
@@ -142,6 +149,7 @@ test(
         assert.equal(results.filter((result) => result.status === "rejected").length, 1);
         assert.ok(
           results.some((result) => result.status === "fulfilled" && result.value === "deleted"),
+          JSON.stringify(results),
         );
         assert.equal(
           (await sql`SELECT * FROM pending_photo_deletions WHERE photo_id = ${same}`).length,

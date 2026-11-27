@@ -1,0 +1,184 @@
+import { test } from "vitest";
+import assert from "node:assert/strict";
+import postgres from "postgres";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
+const url = process.env.TEST_DATABASE_URL;
+
+test(
+  "a published revision stays private through return, approval, and stale unpublish ordering",
+  { skip: !url, timeout: 30000 },
+  async () => {
+    assert.ok(url, "Set TEST_DATABASE_URL to an isolated PostgreSQL database");
+    const sql = postgres(url, { max: 1 });
+    let listingId: string | undefined;
+    try {
+      await exec(
+        process.execPath,
+        [
+          "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+          "up",
+          "--migrations-dir",
+          "db",
+          "--migration-file-language",
+          "sql",
+        ],
+        { env: { ...process.env, DATABASE_URL: url }, timeout: 15000 },
+      );
+      process.env.DATABASE_URL = url;
+      const categories =
+        await sql`INSERT INTO categories (name) VALUES ('Revision test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
+      const cities =
+        await sql`INSERT INTO cities (name) VALUES ('Kota revision test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
+      const { draftSchema, getDrafts, saveDraft, reviewDraft } =
+        await import("../src/server/drafts.server");
+      const { getPublicListing, unpublish } = await import("../src/server/publication.server");
+      const values = {
+        id: "",
+        business_name: "Usaha disetujui",
+        description: "Deskripsi publik lama",
+        price_includes: "Peralatan lama",
+        price_excludes: "Properti lama",
+        asking_price: "100000000",
+        whatsapp: "628123456789",
+        address: "",
+        category_id: String(categories[0].id),
+        city_id: String(cities[0].id),
+        revenue_amount: "240000000",
+        revenue_period: "per tahun",
+        revenue_meaning: "Pendapatan kotor lama",
+        profit_amount: "36000000",
+        profit_period: "per tahun",
+        profit_meaning: "Laba bersih lama",
+        operating_model: "Dikelola pemilik",
+        business_scale: "Satu outlet",
+        district: "Coblong",
+        sale_reason: "Pindah kota",
+        business_age_years: "",
+        staff_count: "",
+        monthly_revenue_amount: "",
+        monthly_net_profit_amount: "",
+        public_email: "",
+        public_email_approved: false,
+      };
+      const created = await saveDraft(draftSchema.parse(values), "revision-owner");
+      assert.equal(created.status, 200);
+      if (created.status !== 200) return;
+      listingId = created.id;
+      const originalPhoto =
+        await sql`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${crypto.randomUUID()}, 'image/png') RETURNING id`;
+      await sql`UPDATE listings SET published = true, review_status = 'published' WHERE id = ${listingId}`;
+      const revised = await saveDraft(
+        draftSchema.parse({
+          ...values,
+          id: listingId,
+          business_name: "Usaha revisi",
+          description: "Deskripsi revisi",
+          whatsapp: "628123456780",
+        }),
+        "revision-owner",
+      );
+      assert.deepEqual(revised, { status: 200, id: listingId });
+      assert.equal((await getPublicListing(listingId))?.business_name, "Usaha disetujui");
+      assert.equal((await getPublicListing(listingId))?.description, "Deskripsi publik lama");
+      const sellerDrafts = await getDrafts("revision-owner");
+      const sellerRevision = sellerDrafts.listings.find((item) => item.id === listingId);
+      assert.equal(sellerRevision?.business_name, "Usaha revisi");
+      assert.equal(sellerRevision?.review_status, "pending");
+      assert.equal(sellerRevision?.public_content.business_name, "Usaha disetujui");
+      assert.equal((await getDrafts("another-seller")).listings.length, 0);
+      assert.deepEqual((await getPublicListing(listingId))?.photos, [originalPhoto[0].id]);
+      assert.equal((await getPublicListing(listingId))?.price_excludes, "Properti lama");
+      assert.equal(
+        (
+          await saveDraft(
+            draftSchema.parse({ ...values, id: listingId, business_name: "" }),
+            "revision-owner",
+          )
+        ).status,
+        200,
+      );
+      assert.equal(await reviewDraft(listingId, "approve", ""), 400);
+      assert.equal((await getPublicListing(listingId))?.business_name, "Usaha disetujui");
+      assert.equal((await getPublicListing(listingId))?.whatsapp, "628123456789");
+      assert.deepEqual((await getPublicListing(listingId))?.photos, [originalPhoto[0].id]);
+      assert.deepEqual(
+        await saveDraft(
+          draftSchema.parse({
+            ...values,
+            id: listingId,
+            business_name: "Usaha revisi",
+            description: "Deskripsi revisi",
+            whatsapp: "628123456780",
+          }),
+          "revision-owner",
+        ),
+        { status: 200, id: listingId },
+      );
+      assert.equal(await reviewDraft(listingId, "return", "Perjelas rincian."), 200);
+      assert.equal((await getPublicListing(listingId))?.business_name, "Usaha disetujui");
+      const pendingAgain = await saveDraft(
+        draftSchema.parse({
+          ...values,
+          id: listingId,
+          business_name: "Usaha revisi disetujui",
+          description: "Deskripsi revisi disetujui",
+        }),
+        "revision-owner",
+      );
+      assert.equal(pendingAgain.status, 200);
+      const storedRevision =
+        await sql`SELECT content FROM listing_revisions WHERE listing_id = ${listingId}`;
+      assert.equal(
+        storedRevision[0].content.id,
+        listingId,
+        JSON.stringify(storedRevision[0].content),
+      );
+      assert.equal(storedRevision[0].content.business_name, "Usaha revisi disetujui");
+      assert.equal(
+        (await sql`SELECT id FROM listing_revision_photos WHERE listing_id = ${listingId}`).length,
+        1,
+      );
+      assert.equal(await reviewDraft(listingId, "approve", ""), 200);
+      assert.equal((await getPublicListing(listingId))?.business_name, "Usaha revisi disetujui");
+      assert.equal((await getPublicListing(listingId))?.price_excludes, "Properti lama");
+      assert.equal((await getPublicListing(listingId))?.revenue_period, "per tahun");
+      assert.equal((await getPublicListing(listingId))?.revenue_meaning, "Pendapatan kotor lama");
+      assert.equal((await getPublicListing(listingId))?.profit_meaning, "Laba bersih lama");
+      assert.deepEqual((await getPublicListing(listingId))?.photos, [originalPhoto[0].id]);
+      const concurrentRevision = await saveDraft(
+        draftSchema.parse({ ...values, id: listingId, business_name: "Revisi balapan" }),
+        "revision-owner",
+      );
+      assert.equal(concurrentRevision.status, 200);
+      const [approval, withdrawn] = await Promise.all([
+        reviewDraft(listingId, "approve", ""),
+        unpublish(listingId, "revision-owner"),
+      ]);
+      assert.ok(approval === 200 || approval === 409);
+      assert.equal(withdrawn, true);
+      assert.equal(await reviewDraft(listingId, "approve", ""), 409);
+      assert.equal(await getPublicListing(listingId), null);
+      const resumed = await saveDraft(
+        draftSchema.parse({ ...values, id: listingId, business_name: "Revisi setelah ditarik" }),
+        "revision-owner",
+      );
+      assert.equal(resumed.status, 200);
+      assert.equal(await reviewDraft(listingId, "approve", ""), 200);
+      assert.equal(await getPublicListing(listingId), null);
+      assert.equal(
+        (await sql`SELECT published FROM listings WHERE id = ${listingId}`)[0].published,
+        false,
+      );
+    } finally {
+      if (listingId) {
+        await sql`DELETE FROM listing_photos WHERE listing_id = ${listingId}`;
+        await sql`DELETE FROM listing_revisions WHERE listing_id = ${listingId}`;
+        await sql`DELETE FROM listings WHERE id = ${listingId}`;
+      }
+      await sql.end();
+    }
+  },
+);

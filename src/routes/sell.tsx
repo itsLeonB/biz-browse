@@ -118,7 +118,13 @@ function Sell() {
       }
       if (!response.ok) throw new Error();
       const saved = (await response.json()) as { id: string };
-      setDraft((current) => ({ ...current, id: saved.id }));
+      setDraft((current) => ({
+        ...current,
+        id: saved.id,
+        ...(current.published === true || Number(current.publication_version) > 0
+          ? { review_status: "pending", review_reason: null }
+          : {}),
+      }));
       setDirty(false);
       const refreshed = await fetch("/api/drafts", { cache: "no-store" });
       if (refreshed.ok) setData((await refreshed.json()) as Data);
@@ -169,6 +175,36 @@ function Sell() {
         error instanceof Error
           ? error.message
           : "Pengajuan tidak terkirim. Perubahan tetap ada; coba lagi.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function unpublish() {
+    if (busy || !value("id")) return;
+    setBusy(true);
+    setMessage("Menarik listing dari publik…");
+    try {
+      const response = await fetch(`/api/drafts/${value("id")}/unpublish`, { method: "POST" });
+      if (response.status === 401 || response.status === 403)
+        throw new Error("Sesi berakhir. Masuk kembali untuk mencoba lagi.");
+      if (!response.ok)
+        throw new Error("Listing sudah berubah. Muat ulang status sebelum mencoba lagi.");
+      setDraft((current) => ({
+        ...current,
+        published: false,
+        review_status: current.review_status === "pending" ? "returned" : current.review_status,
+        review_reason:
+          current.review_status === "pending"
+            ? "Listing ditarik dari publik. Revisi tetap tersimpan dan dapat diedit."
+            : current.review_reason,
+      }));
+      setMessage("Listing tidak lagi publik. Revisi tersimpan dan dapat diedit.");
+      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      if (refreshed.ok) setData((await refreshed.json()) as Data);
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Listing tidak dapat ditarik. Coba lagi.",
       );
     } finally {
       setBusy(false);
@@ -252,12 +288,15 @@ function Sell() {
       </header>
       {draft.review_status === "pending" && (
         <p className="status-line" role="status">
-          Pengajuan menunggu tinjauan admin. Anda tidak dapat mengubahnya sampai dikembalikan.
+          {draft.published
+            ? "Revisi menunggu tinjauan. Versi yang disetujui tetap publik."
+            : "Pengajuan menunggu tinjauan. Listing belum publik."}
         </p>
       )}
       {draft.review_status === "returned" && draft.review_reason && (
         <p className="status-line" role="status">
-          Alasan admin: {String(draft.review_reason)}
+          {draft.published ? "Listing tetap publik. " : ""}Alasan status:{" "}
+          {String(draft.review_reason)}
         </p>
       )}
       {data && (
@@ -313,7 +352,7 @@ function Sell() {
         className="editor mt-6"
       >
         {step === 0 && (
-          <fieldset disabled={draft.review_status === "pending"}>
+          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
             <legend tabIndex={-1}>Informasi akuisisi</legend>
             {fields.slice(0, 5).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -350,7 +389,7 @@ function Sell() {
           </fieldset>
         )}
         {step === 1 && (
-          <fieldset disabled={draft.review_status === "pending"}>
+          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
             <legend tabIndex={-1}>Lokasi, harga, dan rincian</legend>
             {fields.slice(5, 14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -391,7 +430,7 @@ function Sell() {
           </fieldset>
         )}
         {step === 2 && (
-          <fieldset disabled={draft.review_status === "pending"}>
+          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
             <legend tabIndex={-1}>Kontak dan foto</legend>
             {fields.slice(14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -539,7 +578,9 @@ function Sell() {
             <p role="status">
               {missing.length || invalid.length || !photos.length
                 ? `Belum siap ditinjau: ${missing.length ? `${missing.length} informasi wajib belum diisi` : invalid.length ? invalid.join(" ") : "tambahkan foto bisnis"}.`
-                : "Siap untuk ditinjau admin setelah alur pengajuan tersedia."}
+                : draft.published
+                  ? "Revisi siap ditinjau setelah disimpan."
+                  : "Siap dikirim untuk ditinjau admin."}
             </p>
             <p>
               Persetujuan admin menilai kesiapan untuk tampil; bukan verifikasi identitas,
@@ -565,6 +606,8 @@ function Sell() {
             {busy ? "Menyimpan…" : "Simpan draf"}
           </Button>
           {step === 3 &&
+            draft.published !== true &&
+            Number(draft.publication_version ?? 0) === 0 &&
             [undefined, "draft", "returned"].includes(
               draft.review_status as string | undefined,
             ) && (
@@ -574,6 +617,11 @@ function Sell() {
             )}
         </div>
       </form>
+      {draft.published === true && (
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void unpublish()}>
+          {busy ? "Memproses…" : "Tarik listing dari publik"}
+        </Button>
+      )}
       <p role="status">{message}</p>
     </main>
   );

@@ -46,10 +46,15 @@ test(
   { skip: !authenticated, timeout: 120_000 },
   async () => {
     assert.ok(
-      firstSeller && secondSeller && process.env.TEST_CATEGORY_ID && process.env.TEST_CITY_ID,
+      firstSeller &&
+        secondSeller &&
+        process.env.TEST_ADMIN_1_SESSION_ID &&
+        process.env.TEST_CATEGORY_ID &&
+        process.env.TEST_CITY_ID,
     );
     const first = await httpAuthHeaders(firstSeller);
     const second = await httpAuthHeaders(secondSeller);
+    const admin = await httpAuthHeaders(process.env.TEST_ADMIN_1_SESSION_ID);
     const save = (headers: Record<string, string>, value: typeof draft) =>
       fetch(`${base}/api/drafts`, {
         method: "POST",
@@ -92,6 +97,126 @@ test(
       (
         await fetch(`${base}/api/drafts/${id}/submit`, {
           method: "POST",
+          headers: { ...first, Origin: origin },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/review`, {
+          method: "POST",
+          headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "approve" }),
+        })
+      ).status,
+      200,
+    );
+    const publicPage = await fetch(`${base}/listings/${id}`);
+    assert.equal(publicPage.status, 200);
+    assert.match(await publicPage.text(), /Draf milik penjual/);
+    const revision = {
+      ...draft,
+      id,
+      business_name: "Revisi privat",
+      description: "Isi revisi privat",
+    };
+    assert.equal((await save(first, revision)).status, 200);
+    const pendingData = (await (await fetch(`${base}/api/drafts`, { headers: first })).json()) as {
+      listings: { id: string; business_name: string; review_status: string; published: boolean }[];
+    };
+    const pendingRevision = pendingData.listings.find((item) => item.id === id);
+    assert.equal(pendingRevision?.business_name, "Revisi privat");
+    assert.equal(pendingRevision?.review_status, "pending");
+    assert.equal(pendingRevision?.published, true);
+    const pendingPublicPage = await fetch(`${base}/listings/${id}`);
+    assert.equal(pendingPublicPage.status, 200);
+    const pendingPublicHtml = await pendingPublicPage.text();
+    assert.match(pendingPublicHtml, /Draf milik penjual/);
+    assert.doesNotMatch(pendingPublicHtml, /Revisi privat/);
+    assert.equal((await fetch(`${base}/api/photos/${photoId}`)).status, 200);
+    const revisedUpload = await upload(first);
+    assert.equal(revisedUpload.status, 200);
+    const { id: revisionPhotoId } = (await revisedUpload.json()) as { id: string };
+    assert.equal((await fetch(`${base}/api/photos/${revisionPhotoId}`)).status, 403);
+    assert.equal(
+      (await fetch(`${base}/api/photos/${revisionPhotoId}`, { headers: second })).status,
+      403,
+    );
+    assert.equal(
+      (await fetch(`${base}/api/photos/${revisionPhotoId}`, { headers: first })).status,
+      200,
+    );
+    assert.equal((await save(second, { ...revision, business_name: "Diambil lagi" })).status, 404);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/review`, {
+          method: "POST",
+          headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "return", reason: "Perjelas rincian aset." }),
+        })
+      ).status,
+      200,
+    );
+    const returnedData = (await (await fetch(`${base}/api/drafts`, { headers: first })).json()) as {
+      listings: { review_reason: string }[];
+    };
+    assert.match(returnedData.listings[0].review_reason, /Perjelas rincian aset/);
+    assert.match(await (await fetch(`${base}/listings/${id}`)).text(), /Draf milik penjual/);
+    assert.equal((await save(first, revision)).status, 200);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/review`, {
+          method: "POST",
+          headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "approve" }),
+        })
+      ).status,
+      200,
+    );
+    assert.match(await (await fetch(`${base}/listings/${id}`)).text(), /Revisi privat/);
+    assert.equal((await fetch(`${base}/api/photos/${revisionPhotoId}`)).status, 200);
+    const nextRevision = { ...revision, business_name: "Revisi kedua" };
+    assert.equal((await save(first, nextRevision)).status, 200);
+    const secondRevisionUpload = await upload(first);
+    assert.equal(secondRevisionUpload.status, 200);
+    const { id: secondRevisionPhotoId } = (await secondRevisionUpload.json()) as { id: string };
+    assert.equal((await fetch(`${base}/api/photos/${secondRevisionPhotoId}`)).status, 403);
+    assert.match(await (await fetch(`${base}/listings/${id}`)).text(), /Revisi privat/);
+    assert.doesNotMatch(await (await fetch(`${base}/listings/${id}`)).text(), /Revisi kedua/);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/unpublish`, {
+          method: "POST",
+          headers: { ...second, Origin: origin },
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/unpublish`, {
+          method: "POST",
+          headers: { ...first, Origin: origin },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/review`, {
+          method: "POST",
+          headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "approve" }),
+        })
+      ).status,
+      409,
+    );
+    assert.equal((await fetch(`${base}/listings/${id}`)).status, 404);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/submit`, {
+          method: "POST",
           headers: { ...second, Origin: origin },
         })
       ).status,
@@ -125,7 +250,7 @@ test(
       ).status,
       204,
     );
-    assert.equal((await fetch(`${base}/api/photos/${photoId}`, { headers: first })).status, 403);
+    assert.equal((await fetch(`${base}/api/photos/${photoId}`, { headers: first })).status, 200);
     assert.equal(
       (
         await fetch(`${base}/api/drafts/${id}/submit`, {
@@ -133,7 +258,7 @@ test(
           headers: { ...first, Origin: origin },
         })
       ).status,
-      400,
+      409,
     );
   },
 );
