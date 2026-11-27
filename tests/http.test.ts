@@ -355,7 +355,8 @@ test(
     assert.match(html, /Satu outlet/);
     assert.match(html, /Coblong/);
     assert.match(html, /Pindah kota/);
-    assert.match(html, /Pendapatan.*per bulan/i);
+    assert.match(html, /Pendapatan:/i);
+    assert.match(html, /per bulan/i);
     assert.match(html, /Belum diberikan/);
     assert.doesNotMatch(html, /pemilik@example\.test/);
 

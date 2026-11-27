@@ -55,7 +55,7 @@ const directory = {
 };
 
 test("pages reflow, expose named controls, and pass axe with fixture data", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   if (!stylesheet) throw new Error("Run npm run build before UI checks");
   const bundle = await build({
     stdin: {

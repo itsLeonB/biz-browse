@@ -121,7 +121,11 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       { timeout: 15_000 },
     );
     await saveSearchButton.click();
-    const response = await savedSearchResponse;
+    const response = await savedSearchResponse.catch(() => null);
+    assert.ok(
+      response,
+      `named search request did not return; status: ${await page.locator(".save-search-form [role=status]").textContent()}; path: ${new URL(page.url()).pathname}`,
+    );
     assert.equal(response.status(), 200, `named search save returned ${response.status()}`);
     await expect(page.getByText("Pencarian tersimpan di profil pembeli.")).toBeVisible();
     const authState = await page.context().storageState();
