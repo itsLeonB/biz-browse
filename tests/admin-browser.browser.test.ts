@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   await clerkSetup({ secretKey: secret, publishableKey: publishable, dotenv: false });
 });
 
-test("admin and seller save drafts and reopen their fields after reload", async ({
+test("buyers reopen saved searches in fresh contexts; admins and sellers reopen drafts", async ({
   page,
   browser,
 }) => {
@@ -109,7 +109,44 @@ test("admin and seller save drafts and reopen their fields after reload", async 
     await retry(async () => (await fetch(`${base}/api/drafts`)).status === 403, "test app", 300);
     await page.goto(base);
     await clerkTesting.signIn({ page, emailAddress: email });
-    await page.goto(`${base}/explore`);
+    await page.goto(`${base}/explore?q=Warung&sort=price-asc&view=list`);
+    await expect(page.getByRole("heading", { name: "Bisnis yang tersedia" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
+    await page.getByLabel("Simpan pencarian ini").fill("Peluang Warung");
+    await page.getByRole("button", { name: "Simpan pencarian" }).click();
+    await expect(page.getByText("Pencarian tersimpan di profil pembeli.")).toBeVisible();
+    const authState = await page.context().storageState();
+    const freshContext = await browser.newContext({ storageState: authState });
+    try {
+      const freshPage = await freshContext.newPage();
+      await freshPage.goto(`${base}/profile`);
+      await expect(freshPage.getByRole("button", { name: "Pencarian tersimpan" })).toBeVisible();
+      await freshPage.getByRole("button", { name: "Pencarian tersimpan" }).click();
+      await expect(
+        freshPage.getByRole("heading", { name: "Peluang Warung", level: 3 }),
+      ).toBeVisible();
+      await expect(freshPage.getByRole("link", { name: "Buka pencarian" })).toHaveAttribute(
+        "href",
+        "/explore?q=Warung&sort=price-asc&view=list",
+      );
+      await freshPage.getByRole("link", { name: "Buka pencarian" }).click();
+      await expect(freshPage).toHaveURL(/\/explore\?q=Warung&sort=price-asc&view=list$/);
+      await expect(freshPage.getByLabel("Cari bisnis")).toHaveValue("Warung");
+      await expect(freshPage.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
+      await expect(freshPage.getByRole("link", { name: "Tampilan daftar" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await freshPage.goto(`${base}/profile`);
+      await freshPage.getByRole("button", { name: "Pencarian tersimpan" }).click();
+      await freshPage.getByRole("button", { name: "Hapus" }).click();
+      await expect(freshPage.getByText("Pencarian dihapus.")).toBeVisible();
+      await freshPage.reload();
+      await freshPage.getByRole("button", { name: "Pencarian tersimpan" }).click();
+      await expect(freshPage.getByText(/Belum ada pencarian tersimpan/)).toBeVisible();
+    } finally {
+      await freshContext.close();
+    }
     await page.getByRole("button", { name: "Simpan Warung Mawar Uji" }).click();
     await expect(page.getByRole("button", { name: "Hapus Warung Mawar Uji" })).toBeVisible();
     await page.goto(`${base}/profile`);

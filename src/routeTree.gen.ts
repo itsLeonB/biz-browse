@@ -11,13 +11,16 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CompareRouteImport } from './routes/compare'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SellRouteImport } from './routes/sell'
+import { Route as ApiComparisonRouteImport } from './routes/api.comparison'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
 import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
 import { Route as ApiProfileRouteImport } from './routes/api.profile'
+import { Route as ApiSavedSearchesRouteImport } from './routes/api.saved-searches'
 import { Route as ListingsListingIdRouteImport } from './routes/listings.$listingId'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as ApiPhotosPhotoIdRouteImport } from './routes/api.photos.$photoId'
@@ -36,6 +39,11 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
@@ -49,6 +57,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const SellRoute = SellRouteImport.update({
   id: '/sell',
   path: '/sell',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiComparisonRoute = ApiComparisonRouteImport.update({
+  id: '/api/comparison',
+  path: '/api/comparison',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
@@ -69,6 +82,11 @@ const ApiPhotosRoute = ApiPhotosRouteImport.update({
 const ApiProfileRoute = ApiProfileRouteImport.update({
   id: '/api/profile',
   path: '/api/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSavedSearchesRoute = ApiSavedSearchesRouteImport.update({
+  id: '/api/saved-searches',
+  path: '/api/saved-searches',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ListingsListingIdRoute = ListingsListingIdRouteImport.update({
@@ -114,13 +132,16 @@ const ApiDraftsListingIdUnpublishRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -132,13 +153,16 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -151,13 +175,16 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
   '/explore': typeof ExploreRoute
   '/profile': typeof ProfileRoute
   '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
   '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
   '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
@@ -171,13 +198,16 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
     | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -189,13 +219,16 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
     | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -207,13 +240,16 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/compare'
     | '/explore'
     | '/profile'
     | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
     | '/api/favorites'
     | '/api/photos'
     | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
@@ -226,13 +262,16 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CompareRoute: typeof CompareRoute
   ExploreRoute: typeof ExploreRoute
   ProfileRoute: typeof ProfileRoute
   SellRoute: typeof SellRoute
+  ApiComparisonRoute: typeof ApiComparisonRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
   ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
   ApiProfileRoute: typeof ApiProfileRoute
+  ApiSavedSearchesRoute: typeof ApiSavedSearchesRoute
   ListingsListingIdRoute: typeof ListingsListingIdRoute
   SignInSplatRoute: typeof SignInSplatRoute
 }
@@ -251,6 +290,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/explore': {
@@ -272,6 +318,13 @@ declare module '@tanstack/react-router' {
       path: '/sell'
       fullPath: '/sell'
       preLoaderRoute: typeof SellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/comparison': {
+      id: '/api/comparison'
+      path: '/api/comparison'
+      fullPath: '/api/comparison'
+      preLoaderRoute: typeof ApiComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/drafts': {
@@ -300,6 +353,13 @@ declare module '@tanstack/react-router' {
       path: '/api/profile'
       fullPath: '/api/profile'
       preLoaderRoute: typeof ApiProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/saved-searches': {
+      id: '/api/saved-searches'
+      path: '/api/saved-searches'
+      fullPath: '/api/saved-searches'
+      preLoaderRoute: typeof ApiSavedSearchesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/listings/$listingId': {
@@ -387,13 +447,16 @@ const ApiPhotosRouteWithChildren = ApiPhotosRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CompareRoute: CompareRoute,
   ExploreRoute: ExploreRoute,
   ProfileRoute: ProfileRoute,
   SellRoute: SellRoute,
+  ApiComparisonRoute: ApiComparisonRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
   ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,
   ApiProfileRoute: ApiProfileRoute,
+  ApiSavedSearchesRoute: ApiSavedSearchesRoute,
   ListingsListingIdRoute: ListingsListingIdRoute,
   SignInSplatRoute: SignInSplatRoute,
 }
