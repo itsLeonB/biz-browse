@@ -406,7 +406,12 @@ test(
         method: "POST",
         headers: { ...(await httpAuthHeaders(token)), Origin: new URL(base).origin },
       });
-    assert.equal((await unpublish(outsider)).status, 403);
+    assert.equal((await unpublish(outsider)).status, 409);
+    assert.equal(
+      (await fetch(detail)).status,
+      200,
+      "another account cannot unpublish this listing",
+    );
     assert.equal((await unpublish(admin2)).status, 200);
     assert.equal((await fetch(detail)).status, 404);
     assert.notEqual((await fetch(`${base}/api/photos/${photo}`)).status, 200);
