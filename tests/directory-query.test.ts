@@ -17,7 +17,11 @@ test(
     const beta = randomUUID();
     const legacy = randomUUID();
     const draft = randomUUID();
+    let categoryId = "";
     try {
+      const category = await sql`
+        INSERT INTO categories (name) VALUES (${`Query test ${randomUUID()}`}) RETURNING id`;
+      categoryId = category[0].id;
       await sql`
         INSERT INTO listings (
           id, business_name, description, asking_price, whatsapp, category_id, city_id,
@@ -25,19 +29,19 @@ test(
           monthly_revenue_amount, monthly_net_profit_amount,
           revenue_amount, revenue_period, revenue_meaning
         ) VALUES
-          (${alpha}, 'Kedai Uji Alpha', 'Kopi spesial', 300000000, '628111111111', 2, 2,
+          (${alpha}, 'Kedai Uji Alpha', 'Kopi spesial', 300000000, '628111111111', ${categoryId}, 2,
             true, 'Offline', 'Mikro', 'Bandung Utara', 5, 80000000, 12000000, NULL, '', ''),
-          (${beta}, 'Kedai Uji Beta', 'Kopi dan roti', 200000000, '628222222222', 2, 2,
+          (${beta}, 'Kedai Uji Beta', 'Kopi dan roti', 200000000, '628222222222', ${categoryId}, 2,
             true, 'Hybrid', 'Menengah', 'Bandung Selatan', 8, 120000000, 25000000, NULL, '', ''),
-          (${legacy}, 'Usaha Periode Lama', 'Catatan lama', 400000000, '628333333333', 2, 2,
+          (${legacy}, 'Usaha Periode Lama', 'Catatan lama', 400000000, '628333333333', ${categoryId}, 2,
             true, '', '', '', NULL, NULL, NULL, 500000000, 'annual', 'annual'),
-          (${draft}, 'Draf Tidak Publik', 'Roti rahasia', 100000000, '628444444444', 2, 2,
+          (${draft}, 'Draf Tidak Publik', 'Roti rahasia', 100000000, '628444444444', ${categoryId}, 2,
             false, 'Hybrid', 'Menengah', 'Bandung', 10, 900000000, 90000000, NULL, '', '')
       `;
 
       const filtered = await getDirectory({
         q: "roti",
-        category: ["2"],
+        category: [categoryId],
         city: ["2"],
         operatingModel: ["Hybrid"],
         scale: ["Menengah"],
@@ -50,17 +54,11 @@ test(
         ["Kedai Uji Beta"],
       );
 
-      const priceOrder = await getDirectory({ sort: "price-asc" });
+      const priceOrder = await getDirectory({ category: [categoryId], sort: "price-asc" });
       const names = priceOrder?.listings.map((listing) => listing.business_name) ?? [];
-      assert.deepEqual(names, [
-        "Warung Mawar Uji",
-        "Kedai Uji Beta",
-        "Salon Melati Uji",
-        "Kedai Uji Alpha",
-        "Usaha Periode Lama",
-      ]);
+      assert.deepEqual(names, ["Kedai Uji Beta", "Kedai Uji Alpha", "Usaha Periode Lama"]);
 
-      const monthlyOnly = await getDirectory({ minRevenue: "1" });
+      const monthlyOnly = await getDirectory({ category: [categoryId], minRevenue: "1" });
       assert.ok(
         !monthlyOnly?.listings.some((listing) => listing.business_name === "Usaha Periode Lama"),
       );
@@ -68,6 +66,7 @@ test(
     } finally {
       try {
         await sql`DELETE FROM listings WHERE id IN (${alpha}, ${beta}, ${legacy}, ${draft})`;
+        if (categoryId) await sql`DELETE FROM categories WHERE id = ${categoryId}`;
       } finally {
         await sql.end();
         if (previousUrl === undefined) delete process.env.DATABASE_URL;
