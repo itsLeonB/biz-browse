@@ -34,4 +34,10 @@ test("legacy directory filters redirect to explore", async ({ page }) => {
   await expect(page.locator("#city")).toHaveValue("1");
   await expect(page.locator("#minPrice")).toHaveValue("10");
   await expect(page.locator("#maxPrice")).toHaveValue("999999999");
+
+  await page.goto(`${base}/?category=%5B%222%22%5D&city=1&city=2`);
+  await expect(page).toHaveURL(/\/explore\?/);
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("category")).toBe('["2"]');
+  expect(params.getAll("city")).toEqual(["1", "2"]);
 });

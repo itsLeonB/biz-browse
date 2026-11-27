@@ -9,15 +9,19 @@ const homeData = createServerFn().handler(async () => {
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>) => search,
-  beforeLoad: ({ search }) => {
+  beforeLoad: ({ search, location }) => {
     if (["category", "city", "minPrice", "maxPrice"].some((key) => key in search)) {
-      throw redirect({ href: `/explore${windowSearch(search)}` });
+      throw redirect({ href: `/explore${location.searchStr}` });
     }
   },
   loader: () => homeData(),
-  pendingComponent: () => <main className="page-shell">Memuat bisnis…</main>,
+  pendingComponent: () => (
+    <main id="main-content" tabIndex={-1} className="page-shell" role="status">
+      Memuat bisnis…
+    </main>
+  ),
   errorComponent: () => (
-    <main className="page-shell" role="alert">
+    <main id="main-content" tabIndex={-1} className="page-shell" role="alert">
       <h1>Bisnis belum dapat dimuat</h1>
       <p>Periksa koneksi Anda dan coba lagi.</p>
       <a href="/">Coba lagi</a>
@@ -25,15 +29,6 @@ export const Route = createFileRoute("/")({
   ),
   component: Home,
 });
-
-function windowSearch(search: Record<string, unknown>) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(search)) {
-    if (typeof value === "string" || typeof value === "number") params.set(key, String(value));
-  }
-  const query = params.toString();
-  return query ? `?${query}` : "";
-}
 
 function Home() {
   const { categories, listings } = Route.useLoaderData();
@@ -64,8 +59,10 @@ function Home() {
           {categories.map((category) => (
             <li key={category.id}>
               <a href={`/explore?category=${encodeURIComponent(category.id)}`}>
-                <strong>{category.name}</strong>
-                <span>Lihat bisnis →</span>
+                <span className="category-copy">
+                  <strong>{category.name}</strong>
+                  <span>Lihat bisnis →</span>
+                </span>
               </a>
             </li>
           ))}

@@ -48,12 +48,13 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       contents: `import React from 'react';
           import {createRoot} from 'react-dom/client';
           import {Route as shell} from './src/routes/__root.tsx';
-          import {Route as directory} from './src/routes/index.tsx';
+          import {Route as home} from './src/routes/index.tsx';
+          import {Route as directory} from './src/routes/explore.tsx';
           import {Route as detail} from './src/routes/listings.$listingId.tsx';
           import {Route as admin} from './src/routes/admin.tsx';
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({directory,detail,admin,signIn,notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,detail,admin,signIn,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -79,7 +80,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
               ? 'export default "/styles.css";'
               : args.path.includes("router")
                 ? `export const createRootRoute=o=>o;
-                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>path==='/'?window.directory:window.listing,useSearch:()=>({})});
+                    export const createFileRoute=path=>o=>({...o,useLoaderData:()=>(path==='/'||path==='/explore')?window.directory:window.listing,useSearch:()=>({})});
                     export const redirect=()=>{}; export const notFound=()=>{};
                     export const HeadContent=()=>React.createElement('link',{rel:'stylesheet',href:'/styles.css'});
                     export const Outlet=()=>null; export const Scripts=()=>null;
@@ -149,7 +150,18 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     const evaluate = (expression: string) => page.evaluate(expression);
-    for (const name of ["directory", "detail", "admin", "signIn", "empty", "invalid", "notFound"]) {
+    for (const name of [
+      "home",
+      "directory",
+      "detail",
+      "admin",
+      "signIn",
+      "empty",
+      "invalid",
+      "homeError",
+      "exploreError",
+      "notFound",
+    ]) {
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() =>
         evaluate(
@@ -159,8 +171,11 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       if (name === "admin")
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
       assert.equal(await evaluate("document.querySelectorAll('main').length"), 1);
-      for (const width of [375, 768, 1440]) {
+      for (const width of [320, 390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
+        if ((name === "home" || name === "directory") && width !== 320) {
+          await page.screenshot({ path: `/tmp/issue23-${name}-${width}.png`, fullPage: true });
+        }
         assert.equal(
           await evaluate("document.documentElement.scrollWidth <= innerWidth"),
           true,

@@ -73,9 +73,13 @@ export const Route = createFileRoute("/explore")({
   },
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => directory({ data: deps }),
-  pendingComponent: () => <main className="page-shell">Memuat bisnis…</main>,
+  pendingComponent: () => (
+    <main id="main-content" tabIndex={-1} className="page-shell" role="status">
+      Memuat bisnis…
+    </main>
+  ),
   errorComponent: () => (
-    <main className="page-shell" role="alert">
+    <main id="main-content" tabIndex={-1} className="page-shell" role="alert">
       <h1>Bisnis belum dapat dimuat</h1>
       <p>Periksa koneksi Anda dan coba lagi.</p>
       <button type="button" onClick={() => window.location.reload()}>

@@ -20,7 +20,19 @@ export const Route = createFileRoute("/sign-in/$")({
           <p>Ingin mencari bisnis? Direktori dapat dibuka tanpa akun.</p>
         </div>
         <div className="sign-in-widget">
-          <SignIn routing="path" path="/sign-in" forceRedirectUrl="/admin" />
+          <SignIn
+            routing="path"
+            path="/sign-in"
+            forceRedirectUrl="/admin"
+            appearance={{
+              variables: {
+                colorPrimary: "#233c30",
+                colorBackground: "#f9fbf6",
+                borderRadius: "0.75rem",
+                fontFamily: "'DM Sans', sans-serif",
+              },
+            }}
+          />
         </div>
       </div>
     </main>

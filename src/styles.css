@@ -365,6 +365,16 @@
     border-radius: var(--radius);
     border: 1px solid var(--border);
   }
+  .admin-layout > aside,
+  .editor {
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: #f9fbf6;
+  }
+  .draft-list button {
+    background: white;
+  }
   .draft-list button:hover {
     background: var(--muted);
   }
@@ -556,20 +566,32 @@
 }
 .home-categories a {
   display: flex;
-  flex-direction: column;
-  justify-content: end;
-  gap: 1rem;
-  min-block-size: 10rem;
-  padding: 1.5rem;
-  background: #e7ede4;
+  align-items: end;
+  min-block-size: 15rem;
+  padding: 0.75rem;
+  background:
+    linear-gradient(transparent, #152f24aa),
+    url("https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80")
+      center / cover,
+    #314c3e;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
 }
-.home-categories strong {
+.category-copy {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid #ffffff80;
+  border-radius: 0.5rem;
+  background: #1b382b;
+  color: white;
+}
+.category-copy strong {
   font-size: 1.2rem;
 }
-.home-categories span {
-  color: #315a43;
+.category-copy span {
+  color: #f3f2cf;
   font-size: 0.875rem;
 }
 .home-discover {
@@ -592,10 +614,18 @@
     background: #f9fbf6e8;
     backdrop-filter: blur(12px);
   }
+  .category-copy {
+    background: #1b382be8;
+    backdrop-filter: blur(12px);
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   .site-header {
     background: #f9fbf6;
+    backdrop-filter: none;
+  }
+  .category-copy {
+    background: #1b382b;
     backdrop-filter: none;
   }
 }
