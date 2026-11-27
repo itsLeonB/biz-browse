@@ -58,6 +58,35 @@ test(
       assert.equal(row.monthly_revenue_amount, null);
       assert.equal(row.public_email, "");
       assert.equal(row.public_email_approved_at, null);
+      await copyFile("db/1795794139633_schema-review-followup.sql", join(dir, "003_uuidv7.sql"));
+      await exec(process.execPath, args, { env, timeout: 10000 });
+      const [newListing] = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name) VALUES ('New UUID listing') RETURNING id`,
+      );
+      const [newPhoto] = await sql.unsafe(
+        `INSERT INTO "${schema}".listing_photos (listing_id, object_key, content_type) VALUES ('${newListing.id}', uuidv7(), 'image/png') RETURNING id`,
+      );
+      assert.match(newListing.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/);
+      assert.match(newPhoto.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/);
+      assert.equal(
+        (await sql.unsafe(`SELECT id FROM "${schema}".listings WHERE id = '${legacyId}'`))[0].id,
+        legacyId,
+      );
+      await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env, timeout: 10000 });
+      const [restoredDefault] = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name) VALUES ('Rollback UUID listing') RETURNING id`,
+      );
+      const [restoredPhotoDefault] = await sql.unsafe(
+        `INSERT INTO "${schema}".listing_photos (listing_id, object_key, content_type) VALUES ('${restoredDefault.id}', uuidv7(), 'image/png') RETURNING id`,
+      );
+      assert.match(restoredDefault.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+      assert.match(restoredPhotoDefault.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+      assert.equal(
+        (
+          await sql.unsafe(`SELECT id FROM "${schema}".listing_photos WHERE id = '${newPhoto.id}'`)
+        )[0].id,
+        newPhoto.id,
+      );
       await exec(
         process.execPath,
         [

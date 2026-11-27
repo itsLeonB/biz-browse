@@ -107,8 +107,9 @@ test(
       assert.equal((await getPublicListing(legacy[0].id))?.public_email, "pemilik@example.test");
       await saveDraft(approved);
       assert.equal(
-        (await sql`SELECT public_email_approved_at FROM listings WHERE id = ${legacy[0].id}`)[0]
-          .public_email_approved_at.getTime(),
+        (
+          await sql`SELECT public_email_approved_at FROM listings WHERE id = ${legacy[0].id}`
+        )[0].public_email_approved_at.getTime(),
         approvalTime.getTime(),
       );
       await saveDraft(draftSchema.parse({ ...draft, public_email_approved: false }));

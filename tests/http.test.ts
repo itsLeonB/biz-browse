@@ -421,14 +421,15 @@ test(
       200,
     );
 
-    response = await save(admin2, {
+    const financialInput = {
       ...draft,
       id: "",
       monthly_revenue_amount: "88000000",
       monthly_net_profit_amount: "12000000",
       public_email_approved: true,
       public_email_approved_at: "2000-01-01T00:00:00.000Z",
-    });
+    };
+    response = await save(admin2, financialInput);
     assert.equal(response.status, 200);
     const financialId = ((await response.json()) as { id: string }).id;
     const financialDraft = (

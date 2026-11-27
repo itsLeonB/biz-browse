@@ -9,49 +9,51 @@ const amount = z
 const choice = z
   .union([z.literal(""), z.string().regex(/^[1-9]\d{0,17}$/)])
   .transform((v) => v || null);
-export const draftSchema = z
-  .object({
-    id: z.union([z.literal(""), z.uuid()]),
-    business_name: text,
-    description: text,
-    price_includes: text.default(""),
-    price_excludes: text.default(""),
-    asking_price: amount,
-    whatsapp: text,
-    address: text,
-    category_id: choice,
-    city_id: choice,
-    revenue_amount: amount,
-    revenue_period: text,
-    revenue_meaning: text,
-    profit_amount: amount,
-    profit_period: text,
-    profit_meaning: text,
-    operating_model: text.default(""),
-    business_scale: text.default(""),
-    district: text.default(""),
-    sale_reason: text.default(""),
-    business_age_years: z
-      .union([z.null(), z.literal(""), z.string().regex(/^\d{1,3}$/)])
-      .transform((v) => v || null)
-      .default(null),
-    staff_count: z
-      .union([z.null(), z.literal(""), z.string().regex(/^\d{1,6}$/)])
-      .transform((v) => v || null)
-      .default(null),
-    monthly_revenue_amount: amount.default(null),
-    monthly_net_profit_amount: amount.default(null),
-    public_email: z.union([z.literal(""), z.string().email().max(254)]).default(""),
-    public_email_approved: z
-      .preprocess((value) => value === true || value === "on", z.boolean())
-      .default(false),
-  })
-  .refine((draft) => !draft.public_email_approved || Boolean(draft.public_email), {
+const draftFields = z.object({
+  id: z.union([z.literal(""), z.uuid()]),
+  business_name: text,
+  description: text,
+  price_includes: text.default(""),
+  price_excludes: text.default(""),
+  asking_price: amount,
+  whatsapp: text,
+  address: text,
+  category_id: choice,
+  city_id: choice,
+  revenue_amount: amount,
+  revenue_period: text,
+  revenue_meaning: text,
+  profit_amount: amount,
+  profit_period: text,
+  profit_meaning: text,
+  operating_model: text.default(""),
+  business_scale: text.default(""),
+  district: text.default(""),
+  sale_reason: text.default(""),
+  business_age_years: z
+    .union([z.null(), z.literal(""), z.string().regex(/^\d{1,3}$/)])
+    .transform((v) => v || null)
+    .default(null),
+  staff_count: z
+    .union([z.null(), z.literal(""), z.string().regex(/^\d{1,6}$/)])
+    .transform((v) => v || null)
+    .default(null),
+  monthly_revenue_amount: amount.default(null),
+  monthly_net_profit_amount: amount.default(null),
+  public_email: z.union([z.literal(""), z.string().email().max(254)]).default(""),
+  public_email_approved: z
+    .preprocess((value) => value === true || value === "on", z.boolean())
+    .default(false),
+});
+export const draftSchema = draftFields.refine(
+  (draft) => !draft.public_email_approved || Boolean(draft.public_email),
+  {
     path: ["public_email_approved"],
     message: "Public email approval requires an email address",
-  });
+  },
+);
 type Draft = z.output<typeof draftSchema>;
-const revisionSchema = draftSchema
+const revisionSchema = draftFields
   .omit({ public_email_approved: true })
   .extend({ public_email_approved_at: z.iso.datetime().nullable() })
   .transform((draft) => ({
@@ -223,11 +225,12 @@ export async function saveDraft(d: Draft, ownerUserId?: string) {
         if (!rows.length || (ownerUserId && rows[0].owner_user_id !== ownerUserId))
           return { status: 404 as const };
         if (rows[0].review_status === "pending") return { status: 409 as const };
-        approvedAt = d.public_email_approved && d.public_email
-          ? rows[0].public_email === d.public_email && rows[0].public_email_approved_at
-            ? rows[0].public_email_approved_at.toISOString()
-            : (await tx`SELECT now() AS approved_at`)[0].approved_at.toISOString()
-          : null;
+        approvedAt =
+          d.public_email_approved && d.public_email
+            ? rows[0].public_email === d.public_email && rows[0].public_email_approved_at
+              ? rows[0].public_email_approved_at.toISOString()
+              : (await tx`SELECT now() AS approved_at`)[0].approved_at.toISOString()
+            : null;
         if (rows[0].published && rows[0].owner_user_id) {
           if (!ownerUserId || rows[0].owner_user_id !== ownerUserId)
             return { status: 409 as const };
@@ -238,7 +241,8 @@ export async function saveDraft(d: Draft, ownerUserId?: string) {
             d.public_email &&
             existing[0]?.content.public_email === d.public_email &&
             existing[0]?.content.public_email_approved_at
-          ) approvedAt = existing[0].content.public_email_approved_at;
+          )
+            approvedAt = existing[0].content.public_email_approved_at;
           if (!existing.length)
             await tx`INSERT INTO listing_revision_photos (id, listing_id, object_key, content_type, created_at) SELECT id, listing_id, object_key, content_type, created_at FROM listing_photos WHERE listing_id = ${d.id}`;
           await tx`INSERT INTO listing_revisions (listing_id, content, status, reason, base_publication_version) VALUES (${d.id}, ${tx.json(revisionContent(d, approvedAt))}, 'pending', NULL, ${rows[0].publication_version}) ON CONFLICT (listing_id) DO UPDATE SET content = EXCLUDED.content, status = 'pending', reason = NULL, base_publication_version = EXCLUDED.base_publication_version, updated_at = now()`;
@@ -253,7 +257,8 @@ export async function saveDraft(d: Draft, ownerUserId?: string) {
             d.public_email &&
             existing[0]?.content.public_email === d.public_email &&
             existing[0]?.content.public_email_approved_at
-          ) approvedAt = existing[0].content.public_email_approved_at;
+          )
+            approvedAt = existing[0].content.public_email_approved_at;
           if (!existing.length)
             await tx`INSERT INTO listing_revision_photos (id, listing_id, object_key, content_type, created_at) SELECT id, listing_id, object_key, content_type, created_at FROM listing_photos WHERE listing_id = ${d.id}`;
           await tx`INSERT INTO listing_revisions (listing_id, content, status, reason, base_publication_version) VALUES (${d.id}, ${tx.json(revisionContent(d, approvedAt))}, 'pending', NULL, ${rows[0].publication_version}) ON CONFLICT (listing_id) DO UPDATE SET content = EXCLUDED.content, status = 'pending', reason = NULL, base_publication_version = EXCLUDED.base_publication_version, updated_at = now()`;
@@ -270,11 +275,12 @@ export async function saveDraft(d: Draft, ownerUserId?: string) {
         await tx`UPDATE listings SET business_name=${d.business_name}, description=${d.description}, price_includes=${d.price_includes}, price_excludes=${d.price_excludes}, asking_price=${d.asking_price}, whatsapp=${d.whatsapp}, address=${d.address}, category_id=${d.category_id}, city_id=${d.city_id}, revenue_amount=${d.revenue_amount}, revenue_period=${d.revenue_period}, revenue_meaning=${d.revenue_meaning}, profit_amount=${d.profit_amount}, profit_period=${d.profit_period}, profit_meaning=${d.profit_meaning}, operating_model=${d.operating_model}, business_scale=${d.business_scale}, district=${d.district}, sale_reason=${d.sale_reason}, business_age_years=${d.business_age_years}, staff_count=${d.staff_count}, monthly_revenue_amount=${d.monthly_revenue_amount}, monthly_net_profit_amount=${d.monthly_net_profit_amount}, public_email=${d.public_email}, public_email_approved_at=${approvedAt}, updated_at=now() WHERE id=${d.id}`;
         return { status: 200 as const, id: d.id };
       }
-      approvedAt = d.public_email_approved && d.public_email
-        ? (await tx`SELECT now() AS approved_at`)[0].approved_at.toISOString()
-        : null;
+      approvedAt =
+        d.public_email_approved && d.public_email
+          ? (await tx`SELECT now() AS approved_at`)[0].approved_at.toISOString()
+          : null;
       const rows =
-        await tx`INSERT INTO listings (owner_user_id, business_name, description, price_includes, price_excludes, asking_price, whatsapp, address, category_id, city_id, revenue_amount, revenue_period, revenue_meaning, profit_amount, profit_period, profit_meaning, operating_model, business_scale, district, sale_reason, business_age_years, staff_count, monthly_revenue_amount, monthly_net_profit_amount, public_email, public_email_approved_at) VALUES (${ownerUserId ?? null}, ${d.business_name}, ${d.description}, ${d.price_includes}, ${d.price_excludes}, ${d.asking_price}, ${d.whatsapp}, ${d.address}, ${d.category_id}, ${d.city_id}, ${d.revenue_amount}, ${d.revenue_period}, ${d.revenue_meaning}, ${d.profit_amount}, ${d.profit_period}, ${d.profit_meaning}, ${d.operating_model}, ${d.business_scale}, ${d.district}, ${d.business_age_years}, ${d.staff_count}, ${d.monthly_revenue_amount}, ${d.monthly_net_profit_amount}, ${d.public_email}, ${approvedAt}) RETURNING id`;
+        await tx`INSERT INTO listings (owner_user_id, business_name, description, price_includes, price_excludes, asking_price, whatsapp, address, category_id, city_id, revenue_amount, revenue_period, revenue_meaning, profit_amount, profit_period, profit_meaning, operating_model, business_scale, district, sale_reason, business_age_years, staff_count, monthly_revenue_amount, monthly_net_profit_amount, public_email, public_email_approved_at) VALUES (${ownerUserId ?? null}, ${d.business_name}, ${d.description}, ${d.price_includes}, ${d.price_excludes}, ${d.asking_price}, ${d.whatsapp}, ${d.address}, ${d.category_id}, ${d.city_id}, ${d.revenue_amount}, ${d.revenue_period}, ${d.revenue_meaning}, ${d.profit_amount}, ${d.profit_period}, ${d.profit_meaning}, ${d.operating_model}, ${d.business_scale}, ${d.district}, ${d.sale_reason}, ${d.business_age_years}, ${d.staff_count}, ${d.monthly_revenue_amount}, ${d.monthly_net_profit_amount}, ${d.public_email}, ${approvedAt}) RETURNING id`;
       return { status: 200 as const, id: rows[0].id as string };
     });
   } finally {
