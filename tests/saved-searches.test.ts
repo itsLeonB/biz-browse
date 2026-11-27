@@ -10,6 +10,7 @@ test("named searches persist only for their account and can be removed", async (
   const criteria = { q: "warung", category: ["2"], city: ["2"], sort: "price-asc", view: "list" };
   const inserted = await saveSearch("saved-search-test-a", "Warung Bandung", criteria);
   assert.ok(inserted);
+  assert.match(inserted.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
   assert.deepEqual(inserted.criteria, {
     q: "warung",
     category: ["2"],

@@ -67,9 +67,16 @@ test(
       assert.equal(created.status, 200);
       if (created.status !== 200) return;
       listingId = created.id;
+      assert.match(listingId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
       const originalPhoto =
         await sql`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${crypto.randomUUID()}, 'image/png') RETURNING id`;
+      assert.match(originalPhoto[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
       await sql`UPDATE listings SET published = true, review_status = 'published' WHERE id = ${listingId}`;
+      const revisionPhoto = await sql`
+        INSERT INTO listing_revision_photos (listing_id, object_key, content_type)
+        VALUES (${listingId}, ${crypto.randomUUID()}, 'image/png') RETURNING id`;
+      assert.match(revisionPhoto[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
+      await sql`DELETE FROM listing_revision_photos WHERE id = ${revisionPhoto[0].id}`;
       const revised = await saveDraft(
         draftSchema.parse({
           ...values,
@@ -77,12 +84,18 @@ test(
           business_name: "Usaha revisi",
           description: "Deskripsi revisi",
           whatsapp: "628123456780",
+          public_email: "revisi@example.test",
+          public_email_approved: true,
         }),
         "revision-owner",
       );
       assert.deepEqual(revised, { status: 200, id: listingId });
       assert.equal((await getPublicListing(listingId))?.business_name, "Usaha disetujui");
       assert.equal((await getPublicListing(listingId))?.description, "Deskripsi publik lama");
+      assert.equal((await getPublicListing(listingId))?.public_email, null);
+      const firstRevision =
+        await sql`SELECT content FROM listing_revisions WHERE listing_id = ${listingId}`;
+      const firstEmailApprovalAt = firstRevision[0].content.public_email_approved_at;
       const sellerDrafts = await getDrafts("revision-owner");
       const sellerRevision = sellerDrafts.listings.find((item) => item.id === listingId);
       assert.equal(sellerRevision?.business_name, "Usaha revisi");
@@ -94,7 +107,13 @@ test(
       assert.equal(
         (
           await saveDraft(
-            draftSchema.parse({ ...values, id: listingId, business_name: "" }),
+            draftSchema.parse({
+              ...values,
+              id: listingId,
+              business_name: "",
+              public_email: "revisi@example.test",
+              public_email_approved: true,
+            }),
             "revision-owner",
           )
         ).status,
@@ -112,6 +131,8 @@ test(
             business_name: "Usaha revisi",
             description: "Deskripsi revisi",
             whatsapp: "628123456780",
+            public_email: "revisi@example.test",
+            public_email_approved: true,
           }),
           "revision-owner",
         ),
@@ -125,6 +146,8 @@ test(
           id: listingId,
           business_name: "Usaha revisi disetujui",
           description: "Deskripsi revisi disetujui",
+          public_email: "revisi@example.test",
+          public_email_approved: true,
         }),
         "revision-owner",
       );
@@ -137,12 +160,16 @@ test(
         JSON.stringify(storedRevision[0].content),
       );
       assert.equal(storedRevision[0].content.business_name, "Usaha revisi disetujui");
+      assert.equal(storedRevision[0].content.public_email, "revisi@example.test");
+      assert.equal(storedRevision[0].content.public_email_approved_at, firstEmailApprovalAt);
+      assert.equal("public_email_approved" in storedRevision[0].content, false);
       assert.equal(
         (await sql`SELECT id FROM listing_revision_photos WHERE listing_id = ${listingId}`).length,
         1,
       );
       assert.equal(await reviewDraft(listingId, "approve", ""), 200);
       assert.equal((await getPublicListing(listingId))?.business_name, "Usaha revisi disetujui");
+      assert.equal((await getPublicListing(listingId))?.public_email, "revisi@example.test");
       assert.equal((await getPublicListing(listingId))?.price_excludes, "Properti lama");
       assert.equal((await getPublicListing(listingId))?.revenue_period, "per tahun");
       assert.equal((await getPublicListing(listingId))?.revenue_meaning, "Pendapatan kotor lama");

@@ -152,7 +152,7 @@ export async function getPublicListing(id: string): Promise<PublicListing | null
       l.profit_amount::text, l.profit_period, l.profit_meaning,
       l.operating_model, l.business_scale, l.district, l.sale_reason, l.business_age_years, l.staff_count,
       l.monthly_revenue_amount::text, l.monthly_net_profit_amount::text,
-      CASE WHEN l.public_email_approved THEN l.public_email ELSE NULL END AS public_email,
+      CASE WHEN l.public_email_approved_at IS NOT NULL THEN l.public_email ELSE NULL END AS public_email,
       ARRAY(SELECT p.id::text FROM listing_photos p WHERE p.listing_id = l.id ORDER BY p.created_at, p.id) AS photos
       FROM listings l JOIN categories c ON c.id = l.category_id JOIN cities city ON city.id = l.city_id
       WHERE l.id = ${id} AND l.published`;

@@ -50,9 +50,11 @@ test(
           7000000, 'per tahun', 'Laba setelah biaya'
         ) RETURNING id`;
       listingId = legacy[0].id;
+      assert.match(listingId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
       const photo = await sql`
         INSERT INTO listing_photos (listing_id, object_key, content_type)
         VALUES (${legacy[0].id}, gen_random_uuid(), 'image/jpeg') RETURNING id`;
+      assert.match(photo[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
       const { draftSchema, saveDraft } = await import("../src/server/drafts.server");
       const draft = draftSchema.parse({
         id: legacy[0].id,
@@ -96,8 +98,26 @@ test(
       assert.equal(listing.operating_model, "Dikelola pemilik");
       assert.equal(listing.sale_reason, "Pindah kota");
       assert.deepEqual(listing.photos, [photo[0].id]);
-      await sql`UPDATE listings SET public_email_approved = true WHERE id = ${legacy[0].id}`;
+      const approved = draftSchema.parse({ ...draft, public_email_approved: true });
+      assert.deepEqual(await saveDraft(approved), { status: 200, id: legacy[0].id });
+      const approvalTime = (
+        await sql`SELECT public_email_approved_at FROM listings WHERE id = ${legacy[0].id}`
+      )[0].public_email_approved_at;
+      assert.ok(approvalTime instanceof Date);
       assert.equal((await getPublicListing(legacy[0].id))?.public_email, "pemilik@example.test");
+      await saveDraft(approved);
+      assert.equal(
+        (await sql`SELECT public_email_approved_at FROM listings WHERE id = ${legacy[0].id}`)[0]
+          .public_email_approved_at.getTime(),
+        approvalTime.getTime(),
+      );
+      await saveDraft(draftSchema.parse({ ...draft, public_email_approved: false }));
+      assert.equal(
+        (await sql`SELECT public_email_approved_at FROM listings WHERE id = ${legacy[0].id}`)[0]
+          .public_email_approved_at,
+        null,
+      );
+      assert.equal((await getPublicListing(legacy[0].id))?.public_email, null);
     } finally {
       try {
         if (listingId) {

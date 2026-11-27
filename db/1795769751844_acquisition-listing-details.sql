@@ -9,13 +9,13 @@ ALTER TABLE listings
   ADD COLUMN monthly_revenue_amount numeric(18,0) CHECK (monthly_revenue_amount >= 0),
   ADD COLUMN monthly_net_profit_amount numeric(18,0) CHECK (monthly_net_profit_amount >= 0),
   ADD COLUMN public_email text NOT NULL DEFAULT '',
-  ADD COLUMN public_email_approved boolean NOT NULL DEFAULT false,
-  ADD CONSTRAINT listings_public_email_approval_check CHECK (public_email_approved = false OR public_email <> '');
+  ADD COLUMN public_email_approved_at timestamptz,
+  ADD CONSTRAINT listings_public_email_approval_check CHECK (public_email_approved_at IS NULL OR public_email <> '');
 
 -- Down Migration
 ALTER TABLE listings
   DROP CONSTRAINT listings_public_email_approval_check,
-  DROP COLUMN public_email_approved,
+  DROP COLUMN public_email_approved_at,
   DROP COLUMN public_email,
   DROP COLUMN monthly_net_profit_amount,
   DROP COLUMN monthly_revenue_amount,

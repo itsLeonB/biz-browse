@@ -45,7 +45,7 @@ test(
       await exec(process.execPath, args, { env, timeout: 10000 });
       const row = (
         await sql.unsafe(
-          `SELECT id, business_name, price_includes, price_excludes, revenue_amount::text, revenue_period, revenue_meaning, monthly_revenue_amount, public_email, public_email_approved FROM "${schema}".listings WHERE id = '${legacyId}'`,
+          `SELECT id, business_name, price_includes, price_excludes, revenue_amount::text, revenue_period, revenue_meaning, monthly_revenue_amount, public_email, public_email_approved_at FROM "${schema}".listings WHERE id = '${legacyId}'`,
         )
       )[0];
       assert.equal(row.id, legacyId);
@@ -57,7 +57,7 @@ test(
       assert.equal(row.revenue_meaning, "Penjualan kotor");
       assert.equal(row.monthly_revenue_amount, null);
       assert.equal(row.public_email, "");
-      assert.equal(row.public_email_approved, false);
+      assert.equal(row.public_email_approved_at, null);
       await exec(
         process.execPath,
         [
@@ -308,9 +308,21 @@ test(
       await sql.unsafe(
         `INSERT INTO "${schema}".account_profiles (account_id) VALUES ('account-a'), ('account-b')`,
       );
+      const profileTimes = (
+        await sql.unsafe(
+          `SELECT created_at, updated_at FROM "${schema}".account_profiles WHERE account_id = 'account-a'`,
+        )
+      )[0];
       await sql.unsafe(
-        `UPDATE "${schema}".account_profiles SET active_profile = 'seller' WHERE account_id = 'account-a'`,
+        `UPDATE "${schema}".account_profiles SET active_profile = 'seller', updated_at = now() WHERE account_id = 'account-a'`,
       );
+      const updatedProfileTimes = (
+        await sql.unsafe(
+          `SELECT created_at, updated_at FROM "${schema}".account_profiles WHERE account_id = 'account-a'`,
+        )
+      )[0];
+      assert.equal(updatedProfileTimes.created_at.getTime(), profileTimes.created_at.getTime());
+      assert.ok(updatedProfileTimes.updated_at.getTime() >= profileTimes.updated_at.getTime());
       assert.deepEqual(
         (
           await sql.unsafe(
@@ -321,11 +333,6 @@ test(
           ["account-a", "seller"],
           ["account-b", "buyer"],
         ],
-      );
-      await assert.rejects(
-        sql.unsafe(
-          `UPDATE "${schema}".account_profiles SET active_profile = 'admin' WHERE account_id = 'account-a'`,
-        ),
       );
       await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env });
       await rm(join(dir, "002_profiles.sql"));

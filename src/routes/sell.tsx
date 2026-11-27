@@ -464,7 +464,7 @@ function Sell() {
                     setDraft({
                       ...draft,
                       [name]: e.target.value,
-                      ...(name === "public_email" ? { public_email_approved: true } : {}),
+                      ...(name === "public_email" ? { public_email_approved: Boolean(e.target.value) } : {}),
                     })
                   }
                 />

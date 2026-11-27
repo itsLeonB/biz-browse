@@ -427,9 +427,17 @@ test(
       monthly_revenue_amount: "88000000",
       monthly_net_profit_amount: "12000000",
       public_email_approved: true,
+      public_email_approved_at: "2000-01-01T00:00:00.000Z",
     });
     assert.equal(response.status, 200);
     const financialId = ((await response.json()) as { id: string }).id;
+    const financialDraft = (
+      (await (await fetch(endpoint, { headers: await httpAuthHeaders(admin2) })).json()) as {
+        listings: { id: string; public_email_approved_at: string | null }[];
+      }
+    ).listings.find((item) => item.id === financialId);
+    assert.ok(financialDraft?.public_email_approved_at);
+    assert.notEqual(financialDraft.public_email_approved_at, "2000-01-01T00:00:00.000Z");
     response = await fetch(`${base}/api/photos`, {
       method: "POST",
       headers: {
