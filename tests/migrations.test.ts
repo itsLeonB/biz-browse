@@ -125,6 +125,74 @@ test(
 );
 
 test(
+  "seller review migration preserves legacy listing publication and reverses without data loss",
+  { skip: !url, timeout: 30000 },
+  async () => {
+    assert.ok(url);
+    const schema = `seller_review_migration_${process.pid}_${Date.now()}`;
+    const dir = await mkdtemp(join(tmpdir(), "seller-review-migration-"));
+    const sql = postgres(url, { max: 1 });
+    const env = { ...process.env, DATABASE_URL: url };
+    const args = [
+      "node_modules/node-pg-migrate/bin/node-pg-migrate.js",
+      "up",
+      "--migrations-dir",
+      dir,
+      "--schema",
+      schema,
+      "--create-schema",
+    ];
+    try {
+      const migrations = [
+        "1794983015408_initial.sql",
+        "1795769751844_acquisition-listing-details.sql",
+        "1795771800000_seller-draft-ownership.sql",
+        "1795777375510_seller-submission-review.sql",
+      ];
+      for (const [index, file] of migrations.slice(0, 3).entries())
+        await copyFile(`db/${file}`, join(dir, `${String(index + 1).padStart(3, "0")}_${file}`));
+      await exec(process.execPath, args, { env, timeout: 15000 });
+      const legacy = await sql.unsafe(
+        `INSERT INTO "${schema}".listings (business_name, published) VALUES ('Legacy public listing', true), ('Legacy draft', false) RETURNING id, business_name`,
+      );
+      await copyFile(`db/${migrations[3]}`, join(dir, `004_${migrations[3]}`));
+      await exec(process.execPath, args, { env, timeout: 15000 });
+      const states = await sql.unsafe(
+        `SELECT business_name, review_status, owner_user_id FROM "${schema}".listings ORDER BY business_name`,
+      );
+      assert.deepEqual(
+        states.map((row) => [row.business_name, row.review_status, row.owner_user_id]),
+        [
+          ["Legacy draft", "draft", null],
+          ["Legacy public listing", "published", null],
+        ],
+      );
+      await exec(process.execPath, [args[0], "down", ...args.slice(2)], { env, timeout: 15000 });
+      assert.equal(
+        (
+          await sql.unsafe(
+            `SELECT count(*)::int AS count FROM "${schema}".listings WHERE id IN ('${legacy[0].id}', '${legacy[1].id}')`,
+          )
+        )[0].count,
+        2,
+      );
+      assert.equal(
+        (
+          await sql.unsafe(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = '${schema}' AND table_name = 'listings' AND column_name = 'review_status'`,
+          )
+        ).length,
+        0,
+      );
+    } finally {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await sql.end();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   "migrations install once, roll back failures, and reject concurrent runs",
   { skip: !url, timeout: 30000 },
   async () => {

@@ -225,6 +225,51 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
         sellerPage.getByLabel("WhatsApp pemilik (kode negara dan angka saja)"),
       ).toHaveValue("628123456789");
       await expect(sellerPage.getByAltText("Foto bisnis")).toBeVisible();
+      await sellerPage.getByRole("button", { name: "4. Pratinjau" }).click();
+      await sellerPage.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
+      await expect(
+        sellerPage.getByText(
+          "Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.",
+        ),
+      ).toBeVisible();
+      const sellerListing = sellerPage.getByLabel("Pilih draf tersimpan");
+      const listingId = await sellerListing.inputValue();
+      await page.goto(`${base}/admin`);
+      await page.getByRole("button", { name: /Draf seller tahan reload/ }).click();
+      await expect(page.getByRole("heading", { name: "Tinjauan pengajuan" })).toBeVisible();
+      await expect(page.getByAltText("Foto bisnis 1")).toBeVisible();
+      await page
+        .getByLabel("Alasan pengembalian kepada penjual")
+        .fill("Tambahkan rincian aset yang termasuk.");
+      await page.getByRole("button", { name: "Kembalikan dengan alasan" }).click();
+      await expect(page.getByRole("status")).toContainText("Listing dikembalikan kepada penjual.");
+      await sellerPage.reload();
+      await expect(
+        sellerPage.getByText("Alasan admin: Tambahkan rincian aset yang termasuk."),
+      ).toBeVisible();
+      await sellerPage.getByRole("button", { name: "1. Informasi bisnis" }).click();
+      await sellerPage
+        .getByLabel("Deskripsi bisnis")
+        .fill("Usaha yang dikelola pemilik dengan peralatan lengkap.");
+      await sellerPage.getByRole("button", { name: "Simpan draf" }).click();
+      await expect(
+        sellerPage.getByText("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin."),
+      ).toBeVisible();
+      await sellerPage.getByRole("button", { name: "4. Pratinjau" }).click();
+      await sellerPage.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
+      await expect(
+        sellerPage.getByText(
+          "Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.",
+        ),
+      ).toBeVisible();
+      await page.goto(`${base}/admin`);
+      await page.getByRole("button", { name: /Draf seller tahan reload/ }).click();
+      await page.getByRole("button", { name: "Setujui dan terbitkan" }).click();
+      await expect(page.getByRole("status")).toContainText("Listing disetujui dan kini publik.");
+      await sellerPage.goto(`${base}/listings/${listingId}`);
+      await expect(
+        sellerPage.getByRole("heading", { name: "Draf seller tahan reload" }),
+      ).toBeVisible();
     } finally {
       await sellerPage.close();
     }

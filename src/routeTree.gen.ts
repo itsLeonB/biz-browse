@@ -25,6 +25,8 @@ import { Route as ListingsListingIdRouteImport } from './routes/listings.$listin
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as ApiPhotosPhotoIdRouteImport } from './routes/api.photos.$photoId'
 import { Route as ApiDraftsListingIdPublishRouteImport } from './routes/api.drafts.$listingId.publish'
+import { Route as ApiDraftsListingIdReviewRouteImport } from './routes/api.drafts.$listingId.review'
+import { Route as ApiDraftsListingIdSubmitRouteImport } from './routes/api.drafts.$listingId.submit'
 import { Route as ApiDraftsListingIdUnpublishRouteImport } from './routes/api.drafts.$listingId.unpublish'
 
 const IndexRoute = IndexRouteImport.update({
@@ -108,6 +110,18 @@ const ApiDraftsListingIdPublishRoute =
     path: '/$listingId/publish',
     getParentRoute: () => ApiDraftsRoute,
   } as any)
+const ApiDraftsListingIdReviewRoute =
+  ApiDraftsListingIdReviewRouteImport.update({
+    id: '/$listingId/review',
+    path: '/$listingId/review',
+    getParentRoute: () => ApiDraftsRoute,
+  } as any)
+const ApiDraftsListingIdSubmitRoute =
+  ApiDraftsListingIdSubmitRouteImport.update({
+    id: '/$listingId/submit',
+    path: '/$listingId/submit',
+    getParentRoute: () => ApiDraftsRoute,
+  } as any)
 const ApiDraftsListingIdUnpublishRoute =
   ApiDraftsListingIdUnpublishRouteImport.update({
     id: '/$listingId/unpublish',
@@ -132,6 +146,8 @@ export interface FileRoutesByFullPath {
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRoutesByTo {
@@ -151,6 +167,8 @@ export interface FileRoutesByTo {
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRoutesById {
@@ -171,6 +189,8 @@ export interface FileRoutesById {
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRouteTypes {
@@ -192,6 +212,8 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -211,6 +233,8 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   id:
     | '__root__'
@@ -230,6 +254,8 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   fileRoutesById: FileRoutesById
 }
@@ -364,6 +390,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDraftsListingIdPublishRouteImport
       parentRoute: typeof ApiDraftsRoute
     }
+    '/api/drafts/$listingId/review': {
+      id: '/api/drafts/$listingId/review'
+      path: '/$listingId/review'
+      fullPath: '/api/drafts/$listingId/review'
+      preLoaderRoute: typeof ApiDraftsListingIdReviewRouteImport
+      parentRoute: typeof ApiDraftsRoute
+    }
+    '/api/drafts/$listingId/submit': {
+      id: '/api/drafts/$listingId/submit'
+      path: '/$listingId/submit'
+      fullPath: '/api/drafts/$listingId/submit'
+      preLoaderRoute: typeof ApiDraftsListingIdSubmitRouteImport
+      parentRoute: typeof ApiDraftsRoute
+    }
     '/api/drafts/$listingId/unpublish': {
       id: '/api/drafts/$listingId/unpublish'
       path: '/$listingId/unpublish'
@@ -376,11 +416,15 @@ declare module '@tanstack/react-router' {
 
 interface ApiDraftsRouteChildren {
   ApiDraftsListingIdPublishRoute: typeof ApiDraftsListingIdPublishRoute
+  ApiDraftsListingIdReviewRoute: typeof ApiDraftsListingIdReviewRoute
+  ApiDraftsListingIdSubmitRoute: typeof ApiDraftsListingIdSubmitRoute
   ApiDraftsListingIdUnpublishRoute: typeof ApiDraftsListingIdUnpublishRoute
 }
 
 const ApiDraftsRouteChildren: ApiDraftsRouteChildren = {
   ApiDraftsListingIdPublishRoute: ApiDraftsListingIdPublishRoute,
+  ApiDraftsListingIdReviewRoute: ApiDraftsListingIdReviewRoute,
+  ApiDraftsListingIdSubmitRoute: ApiDraftsListingIdSubmitRoute,
   ApiDraftsListingIdUnpublishRoute: ApiDraftsListingIdUnpublishRoute,
 }
 

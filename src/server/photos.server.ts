@@ -41,13 +41,22 @@ export async function uploadPhoto(
   const key = crypto.randomUUID();
   try {
     const listing = admin
-      ? await sql`SELECT id FROM listings WHERE id = ${listingId}`
-      : await sql`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} AND NOT published`;
+      ? await sql`SELECT id FROM listings WHERE id = ${listingId} AND review_status <> 'pending'`
+      : await sql`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} AND NOT published AND review_status <> 'pending'`;
     if (!listing.length) return null;
     await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
     try {
-      const rows =
-        await sql`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
+      const rows = await sql.begin(async (tx) => {
+        const current = admin
+          ? await tx`SELECT id FROM listings WHERE id = ${listingId} AND review_status <> 'pending' FOR UPDATE`
+          : await tx`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} AND NOT published AND review_status <> 'pending' FOR UPDATE`;
+        if (!current.length) return [];
+        return tx`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
+      });
+      if (!rows.length) {
+        await env.PHOTOS.delete(key);
+        return null;
+      }
       return rows[0].id;
     } catch (error) {
       await env.PHOTOS.delete(key);
@@ -77,7 +86,7 @@ export async function deletePhoto(id: string, userId?: string, admin = false) {
   try {
     const result = await sql.begin(async (tx) => {
       const rows =
-        await tx`SELECT l.id, l.published FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} AND (${admin} OR l.owner_user_id = ${userId ?? ""}) FOR UPDATE OF l`;
+        await tx`SELECT l.id, l.published FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} AND (${admin} OR l.owner_user_id = ${userId ?? ""}) AND l.review_status <> 'pending' FOR UPDATE OF l`;
       const target = rows.length ? await tx`SELECT id FROM listing_photos WHERE id = ${id}` : [];
       if (!target.length) {
         if (!admin) return null;

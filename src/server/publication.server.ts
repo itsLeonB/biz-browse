@@ -43,14 +43,14 @@ export async function publish(id: string) {
     return await sql.begin(async (tx) => {
       const rows = await tx`SELECT * FROM listings WHERE id = ${id} FOR UPDATE`;
       const listing = rows[0];
-      if (!listing) return 404;
+      if (!listing || listing.owner_user_id) return 404;
       const photos = await tx`SELECT id FROM listing_photos WHERE listing_id = ${id} LIMIT 1`;
       if (
         !hasRequiredContent(listing as Parameters<typeof hasRequiredContent>[0]) ||
         !photos.length
       )
         return 400;
-      await tx`UPDATE listings SET published = true, updated_at = now() WHERE id = ${id}`;
+      await tx`UPDATE listings SET published = true, review_status = 'published', updated_at = now() WHERE id = ${id}`;
       return 200;
     });
   } finally {
@@ -62,7 +62,7 @@ export async function unpublish(id: string) {
   const sql = db();
   try {
     const rows =
-      await sql`UPDATE listings SET published = false, updated_at = now() WHERE id = ${id} RETURNING id`;
+      await sql`UPDATE listings SET published = false, review_status = 'draft', updated_at = now() WHERE id = ${id} AND review_status <> 'pending' RETURNING id`;
     return rows.length > 0;
   } finally {
     await sql.end();

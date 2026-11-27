@@ -87,6 +87,26 @@ test(
     );
     assert.equal((await fetch(`${base}/api/photos/${photoId}`, { headers: second })).status, 403);
     assert.equal((await fetch(`${base}/api/photos/${photoId}`, { headers: first })).status, 200);
+    assert.equal((await fetch(`${base}/api/photos/${photoId}`)).status, 403);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/submit`, {
+          method: "POST",
+          headers: { ...second, Origin: origin },
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/review`, {
+          method: "POST",
+          headers: { ...first, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "approve" }),
+        })
+      ).status,
+      403,
+    );
     assert.equal(
       (
         await fetch(`${base}/api/photos/${photoId}`, {
@@ -106,5 +126,14 @@ test(
       204,
     );
     assert.equal((await fetch(`${base}/api/photos/${photoId}`, { headers: first })).status, 403);
+    assert.equal(
+      (
+        await fetch(`${base}/api/drafts/${id}/submit`, {
+          method: "POST",
+          headers: { ...first, Origin: origin },
+        })
+      ).status,
+      400,
+    );
   },
 );

@@ -177,9 +177,30 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/api/drafts") {
       res.setHeader("Content-Type", "application/json");
       if (req.method === "POST") {
-        setTimeout(() => res.end(JSON.stringify({ id: listing.id })), 500);
+        const id = req.headers.cookie?.includes("ui-page=admin")
+          ? "20000000-0000-4000-8000-000000000002"
+          : listing.id;
+        setTimeout(() => res.end(JSON.stringify({ id })), 500);
       } else {
-        res.end(JSON.stringify(directory));
+        const admin = req.headers.cookie?.includes("ui-page=admin");
+        res.end(
+          JSON.stringify(
+            admin
+              ? {
+                  ...directory,
+                  listings: [
+                    {
+                      ...listing,
+                      review_status: "pending",
+                      review_reason: null,
+                      owner_user_id: "seller",
+                      published: false,
+                    },
+                  ],
+                }
+              : directory,
+          ),
+        );
       }
     } else if (req.url === "/api/photos/photo") {
       res.setHeader("Content-Type", "image/png");
@@ -191,9 +212,15 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       );
     } else if (req.url?.startsWith("/api/photos")) {
       res.setHeader("Content-Type", "application/json");
-      res.end("[]");
+      res.end(
+        req.headers.cookie?.includes("ui-page=admin") ? JSON.stringify([{ id: "photo" }]) : "[]",
+      );
     } else {
       res.setHeader("Content-Type", "text/html");
+      res.setHeader(
+        "Set-Cookie",
+        `ui-page=${new URL(req.url ?? "/", "http://localhost").searchParams.get("page") ?? ""}; Path=/`,
+      );
       res.end(
         `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};window.hiddenComparisonIds=[];</script><script src="/bundle.js"></script></body></html>`,
       );
@@ -236,8 +263,20 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       pageErrors.length = 0;
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() => evaluate("!!document.querySelector('main h1')"));
-      if (name === "admin")
+      if (name === "admin") {
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
+        await page.getByRole("button", { name: /Warung Mawar Uji/ }).click();
+        await page.getByRole("heading", { name: "Tinjauan pengajuan" }).waitFor();
+        await page.getByRole("img", { name: "Foto bisnis 1" }).waitFor();
+        await page.getByLabel("Alasan pengembalian kepada penjual").focus();
+        await page.keyboard.type("Lengkapi rincian aset.");
+        await page.getByRole("button", { name: "Kembalikan dengan alasan" }).focus();
+        for (const width of [390, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.screenshot({ path: `/tmp/issue31-admin-review-${width}.png`, fullPage: true });
+        }
+        await page.getByRole("button", { name: "Draf baru" }).click();
+      }
       if (name === "sell") {
         await page.getByRole("heading", { name: "Siapkan penawaran bisnis" }).waitFor();
         await page.getByText("Informasi akuisisi", { exact: true }).waitFor();
