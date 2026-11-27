@@ -260,14 +260,19 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await expect(
         sellerPage.getByRole("status").filter({ hasText: "Siap dikirim untuk ditinjau admin." }),
       ).toBeVisible();
-      const submissionResponse = sellerPage.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname.endsWith("/submit") &&
-          response.request().method() === "POST",
+      const submissionRequest = sellerPage.waitForRequest(
+        (request) =>
+          new URL(request.url()).pathname.endsWith("/submit") && request.method() === "POST",
         { timeout: 15_000 },
       );
       await sellerPage.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
-      const response = await submissionResponse;
+      const request = await submissionRequest.catch(() => null);
+      assert.ok(
+        request,
+        `seller submission did not start; status: ${(await sellerPage.getByRole("status").allTextContents()).join(" | ")}`,
+      );
+      const response = await request.response();
+      assert.ok(response, "seller submission did not receive an HTTP response");
       assert.equal(response.status(), 200, `seller submission returned ${response.status()}`);
       await expect(
         sellerPage.getByText(
