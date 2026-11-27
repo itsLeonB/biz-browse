@@ -115,17 +115,23 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     await page.getByLabel("Simpan pencarian ini").fill("Peluang Warung");
     const saveSearchButton = page.getByRole("button", { name: "Simpan pencarian" });
     await expect(saveSearchButton).toBeEnabled();
-    const savedSearchResponse = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/saved-searches") && response.request().method() === "POST",
+    const formValid = await page
+      .locator(".save-search-form")
+      .evaluate((form) => (form as HTMLFormElement).checkValidity());
+    assert.equal(formValid, true, "saved-search form passes browser validation");
+    const savedSearchRequest = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/saved-searches" && request.method() === "POST",
       { timeout: 15_000 },
     );
     await saveSearchButton.click();
-    const response = await savedSearchResponse.catch(() => null);
+    const request = await savedSearchRequest.catch(() => null);
     assert.ok(
-      response,
-      `named search request did not return; status: ${await page.locator(".save-search-form [role=status]").textContent()}; path: ${new URL(page.url()).pathname}`,
+      request,
+      `named search POST did not start; status: ${await page.locator(".save-search-form [role=status]").textContent()}; path: ${new URL(page.url()).pathname}`,
     );
+    const response = await request.response();
+    assert.ok(response, "named search request did not receive an HTTP response");
     assert.equal(response.status(), 200, `named search save returned ${response.status()}`);
     await expect(page.getByText("Pencarian tersimpan di profil pembeli.")).toBeVisible();
     const authState = await page.context().storageState();
