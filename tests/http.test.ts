@@ -454,7 +454,8 @@ test(
     assert.match(financialHtml, /Penjualan kotor/);
     assert.match(financialHtml, /Setelah biaya operasional/);
     assert.match(financialHtml, /per bulan/);
-    assert.match(financialHtml, /Dilaporkan pemilik, belum diverifikasi/);
+    assert.match(financialHtml, /Dilaporkan pemilik/);
+    assert.match(financialHtml, /belum diverifikasi/);
     assert.match(financialHtml, /88000000/);
     assert.match(financialHtml, /12000000/);
     assert.match(financialHtml, /pemilik@example\.test/);

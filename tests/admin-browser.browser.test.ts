@@ -238,6 +238,16 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
         ),
       });
       await expect(sellerPage.getByText("Foto tersimpan.")).toBeVisible();
+      const savedDraft = await sellerPage.evaluate(async () => {
+        const response = await fetch("/api/drafts", { cache: "no-store" });
+        if (!response.ok) return { status: response.status, found: false };
+        const data = (await response.json()) as { listings: { business_name: string }[] };
+        return {
+          status: response.status,
+          found: data.listings.some((item) => item.business_name === "Draf seller tahan reload"),
+        };
+      });
+      assert.deepEqual(savedDraft, { status: 200, found: true });
       await sellerPage.reload();
       await expect(sellerPage.getByLabel("Judul listing")).toHaveValue("Draf seller tahan reload");
       await expect(
