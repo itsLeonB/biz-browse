@@ -68,6 +68,32 @@ test(
   },
 );
 
+test("public comparison returns approved listing fields only and omits unavailable listings", async () => {
+  const published = "10000000-0000-4000-8000-000000000001";
+  const unpublished = "10000000-0000-4000-8000-000000000003";
+  const response = await fetch(`${base}/api/comparison?ids=${published},${unpublished}`);
+  assert.equal(response.status, 200);
+  const result = (await response.json()) as { listings: Record<string, unknown>[] };
+  assert.equal(result.listings.length, 1);
+  assert.equal(result.listings[0].id, published);
+  assert.equal(result.listings[0].business_name, "Warung Mawar Uji");
+  assert.equal(result.listings[0].monthly_revenue_amount, null);
+  assert.equal(result.listings[0].revenue_period, "");
+  assert.equal("whatsapp" in result.listings[0], false);
+  assert.equal("photos" in result.listings[0], false);
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /Warung Draf Rahasia|Warung Ditarik Rahasia|Alamat rahasia|Deskripsi rahasia/,
+  );
+  assert.equal((await fetch(`${base}/api/comparison?ids=${published},${published}`)).status, 400);
+  assert.equal((await fetch(`${base}/api/comparison?ids=${published},bad`)).status, 400);
+  assert.equal(
+    (await fetch(`${base}/api/comparison?ids=${published},${published},${published},${published}`))
+      .status,
+    400,
+  );
+});
+
 test(
   "acquisition search filters and sort use published stored listing data",
   { skip: !process.env.TEST_DATABASE_URL },

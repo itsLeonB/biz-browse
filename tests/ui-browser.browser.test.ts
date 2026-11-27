@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createServer } from "node:http";
@@ -40,10 +40,13 @@ const directory = {
     listing,
     {
       ...listing,
-      id: "second",
-      business_name: "Bisnis".repeat(60),
+      id: "10000000-0000-4000-8000-000000000002",
+      business_name: "Usaha dengan beberapa cabang dan pelanggan tetap",
       photo: null,
+      revenue_period: "per tahun",
     },
+    { ...listing, id: "10000000-0000-4000-8000-000000000003", business_name: "Bisnis Ketiga" },
+    { ...listing, id: "10000000-0000-4000-8000-000000000004", business_name: "Bisnis Keempat" },
   ],
   categories: [{ id: "2", name: "Kuliner" }],
   cities: [{ id: "2", name: "Bandung" }],
@@ -52,7 +55,7 @@ const directory = {
 };
 
 test("pages reflow, expose named controls, and pass axe with fixture data", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(180_000);
   if (!stylesheet) throw new Error("Run npm run build before UI checks");
   const bundle = await build({
     stdin: {
@@ -61,13 +64,14 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as shell} from './src/routes/__root.tsx';
           import {Route as home} from './src/routes/index.tsx';
           import {Route as directory} from './src/routes/explore.tsx';
+          import {Route as compare} from './src/routes/compare.tsx';
           import {Route as detail} from './src/routes/listings.$listingId.tsx';
           import {Route as admin} from './src/routes/admin.tsx';
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
           import {Route as profile} from './src/routes/profile.tsx';
           import {Route as sell} from './src/routes/sell.tsx';
           const page=new URLSearchParams(location.search).get('page');
-          const route=({home,directory,detail,'detail-no-email':detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
+          const route=({home,directory,compare,detail,'detail-no-email':detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
           createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
       resolveDir: process.cwd(),
       loader: "jsx",
@@ -126,6 +130,19 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else if (req.url === "/axe.js") {
       res.setHeader("Content-Type", "text/javascript");
       res.end(axe);
+    } else if (req.url?.startsWith("/api/comparison?ids=")) {
+      const ids = new URL(req.url, "http://fixture").searchParams.get("ids")?.split(",") ?? [];
+      const hidden =
+        (globalThis as typeof globalThis & { hiddenComparisonIds?: string[] })
+          .hiddenComparisonIds ?? [];
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          listings: directory.listings.filter(
+            (item) => ids.includes(item.id) && !hidden.includes(item.id),
+          ),
+        }),
+      );
     } else if (req.url === "/api/favorites") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify([listing]));
@@ -178,7 +195,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     } else {
       res.setHeader("Content-Type", "text/html");
       res.end(
-        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};</script><script src="/bundle.js"></script></body></html>`,
+        `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};window.hiddenComparisonIds=[];</script><script src="/bundle.js"></script></body></html>`,
       );
     }
   });
@@ -331,6 +348,87 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           .waitFor();
         assert.equal(await page.getByRole("link", { name: "Buka WhatsApp" }).count(), 0);
         await page.reload();
+      }
+      if (name === "directory") {
+        const firstChoice = page.getByRole("checkbox", {
+          name: "Bandingkan bisnis ini: Warung Mawar Uji",
+        });
+        await firstChoice.check();
+        await firstChoice.check();
+        assert.deepEqual(
+          await page.evaluate(() =>
+            JSON.parse(sessionStorage.getItem("alihusaha.comparison.v1") ?? "[]"),
+          ),
+          ["10000000-0000-4000-8000-000000000001"],
+        );
+        for (const business of [
+          "Usaha dengan beberapa cabang dan pelanggan tetap",
+          "Bisnis Ketiga",
+        ]) {
+          await page.getByRole("checkbox", { name: `Bandingkan bisnis ini: ${business}` }).check();
+        }
+        await expect(page.getByText("3/3 dipilih")).toBeVisible();
+        await expect(
+          page.getByRole("checkbox", { name: "Bandingkan bisnis ini: Bisnis Keempat" }),
+        ).toBeDisabled();
+        await page.reload();
+        await expect(page.getByText("3/3 dipilih")).toBeVisible();
+        await page.goto(`http://127.0.0.1:${address.port}/compare?page=compare`);
+        await expect(
+          page.getByRole("table", { name: "Perbandingan bisnis pilihan" }),
+        ).toBeVisible();
+        await expect(page.getByText("Periode berbeda; angka tidak setara.")).toBeVisible();
+        await expect(page.getByText("Belum diberikan").first()).toBeVisible();
+        await page
+          .getByRole("button", { name: "Hapus Warung Mawar Uji dari perbandingan" })
+          .click();
+        await expect(page.getByRole("table")).toBeVisible();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({ path: "/tmp/issue26-compare-1440.png", fullPage: true });
+        await page.setViewportSize({ width: 768, height: 900 });
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await page.setViewportSize({ width: 390, height: 900 });
+        const tableRegion = page.getByRole("region", { name: "Tabel perbandingan bisnis" });
+        await tableRegion.focus();
+        await expect(tableRegion).toBeFocused();
+        assert.equal(
+          await tableRegion.evaluate((element) => element.scrollWidth > element.clientWidth),
+          true,
+        );
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await page.screenshot({ path: "/tmp/issue26-compare-390.png", fullPage: true });
+        await page.setViewportSize({ width: 320, height: 900 });
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+        await page.setViewportSize({ width: 390, height: 900 });
+        await evaluate(
+          "new Promise(resolve=>{const s=document.createElement('script');s.src='/axe.js';s.onload=resolve;document.head.append(s)})",
+        );
+        const comparisonViolations = await evaluate(
+          "axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})))",
+        );
+        assert.deepEqual(comparisonViolations, [], "comparison: accessibility failures");
+        await page.getByRole("button", { name: "Kosongkan pilihan", exact: true }).click();
+        await expect(page.getByText("Belum ada bisnis untuk dibandingkan.")).toBeVisible();
+        await page.evaluate(() =>
+          sessionStorage.setItem(
+            "alihusaha.comparison.v1",
+            JSON.stringify(["10000000-0000-4000-8000-000000000005"]),
+          ),
+        );
+        await page.reload();
+        await expect(page.getByText("1 pilihan tidak lagi tersedia secara publik.")).toBeVisible();
+        await expect(page.getByText("Hapus pilihan tidak tersedia")).toBeVisible();
+        await page.getByRole("button", { name: "Hapus pilihan tidak tersedia" }).click();
+        await expect(page.getByText("Belum ada bisnis untuk dibandingkan.")).toBeVisible();
       }
       if (name === "home" || name === "directory") {
         await page.setViewportSize({ width: 390, height: 900 });

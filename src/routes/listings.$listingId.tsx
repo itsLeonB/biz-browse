@@ -13,6 +13,7 @@ import {
   CalendarDaysIcon,
 } from "lucide-react";
 import { FavoriteButton } from "@/components/favorite-button";
+import { CompareControl } from "@/components/comparison";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -204,6 +205,7 @@ function Listing() {
             </h2>
             <p className="detail-muted">Harga dari pemilik, bukan penilaian platform.</p>
             <FavoriteButton id={listingId} name={listing.business_name} />
+            <CompareControl id={listingId} name={listing.business_name} />
             <section className="detail-enquiry" aria-labelledby="enquiry-heading">
               <h3 id="enquiry-heading">Tanyakan tentang bisnis ini</h3>
               <p>Nama dan pesan wajib. Anggaran dan kontak balasan boleh dikosongkan.</p>
