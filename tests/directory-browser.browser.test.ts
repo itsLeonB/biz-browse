@@ -40,9 +40,10 @@ test("legacy directory filters redirect with repeated and encoded criteria intac
   await expect(page.locator("#minPrice")).toHaveValue("10");
   await expect(page.locator("#maxPrice")).toHaveValue("999999999");
 
-  await page.goto(`${base}/?category=%5B%222%22%5D&city=2&city=3`);
+  await page.goto(`${base}/?category=%5B%222%22%2C%223%22%5D&city=2&city=3`);
   await expect(page).toHaveURL(/\/explore\?/);
   await expect(page.getByRole("checkbox", { name: "Kuliner Uji" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Jasa Uji" })).toBeChecked();
   await expect(page.locator("#city-2")).toBeChecked();
   await expect(page.locator("#city-3")).toBeChecked();
   await expect(page.getByText("Warung Mawar Uji").first()).toBeVisible();

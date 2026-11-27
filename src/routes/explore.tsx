@@ -38,7 +38,7 @@ const directory = createServerFn()
 export const Route = createFileRoute("/explore")({
   validateSearch: (search: Record<string, unknown>) => search,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => directory({ data: deps }),
+  loader: ({ deps }) => directory({ data: normalizeDirectorySearch(deps) ?? deps }),
   pendingComponent: () => (
     <main id="main-content" tabIndex={-1} className="page-shell" role="status">
       Memuat bisnis…
