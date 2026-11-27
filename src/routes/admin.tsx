@@ -345,9 +345,7 @@ function Admin() {
       setReviewReason("");
       await refresh(
         action === "approve"
-          ? draft.published
-            ? "Listing disetujui dan kini publik."
-            : "Revisi disetujui. Listing tetap tidak publik."
+          ? "Listing disetujui dan kini publik."
           : "Listing dikembalikan kepada penjual.",
       );
     } catch {
