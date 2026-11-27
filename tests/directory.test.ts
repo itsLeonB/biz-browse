@@ -19,7 +19,7 @@ test("directory shows only public listing cards and filters them on the server",
     ["?category=9223372036854775807", []],
   ];
   for (const [query, expected] of cases) {
-    const response: Response = await fetch(`${base}/${query}`);
+    const response: Response = await fetch(`${base}/explore${query}`);
     assert.equal(response.status, 200, query);
     const html = await response.text();
     for (const name of ["Warung Mawar Uji", "Salon Melati Uji"]) {
@@ -31,7 +31,7 @@ test("directory shows only public listing cards and filters them on the server",
     );
     if (!expected.length) assert.match(html, /tidak ada bisnis/i);
   }
-  const html = await (await fetch(base)).text();
+  const html = await (await fetch(`${base}/explore`)).text();
   assert.match(html, /Kuliner Uji/);
   assert.match(html, /Bandung Uji/);
   assert.match(html, /100\.000\.000/);
@@ -53,9 +53,9 @@ test(
     const after = `Warung Baru ${id}`;
     try {
       await sql`INSERT INTO listings (id, business_name, category_id, city_id, asking_price, published) VALUES (${id}, ${before}, 2, 2, 100000000, true)`;
-      assert.ok((await (await fetch(base)).text()).includes(before));
+      assert.ok((await (await fetch(`${base}/explore`)).text()).includes(before));
       await sql`UPDATE listings SET business_name = ${after} WHERE id = ${id}`;
-      const html = await (await fetch(base)).text();
+      const html = await (await fetch(`${base}/explore`)).text();
       assert.ok(html.includes(after));
       assert.ok(!html.includes(before));
     } finally {
@@ -75,7 +75,7 @@ test("invalid filters do not return unfiltered listings", async () => {
     "?minPrice=-1",
     "?maxPrice=1000000000000000000",
   ]) {
-    const html = await (await fetch(`${base}/${query}`)).text();
+    const html = await (await fetch(`${base}/explore${query}`)).text();
     assert.match(html, /Filter tidak valid/i, query);
     assert.doesNotMatch(html, /Warung Mawar Uji|Salon Melati Uji/, query);
   }

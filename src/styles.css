@@ -1,11 +1,12 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @custom-variant data-horizontal (&[data-orientation="horizontal"]);
 @custom-variant data-vertical (&[data-orientation="vertical"]);
 @custom-variant data-checked (&[data-checked]:not([data-checked="false"]));
 
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-heading: "Trebuchet MS", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-heading: "Plus Jakarta Sans", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -34,18 +35,18 @@
 
 :root {
   color-scheme: light;
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(222 47% 11%);
+  --background: #f6f7f2;
+  --foreground: #26372f;
   --card: hsl(0 0% 100%);
-  --primary: hsl(222 47% 11%);
+  --primary: #233c30;
   --primary-foreground: hsl(0 0% 100%);
-  --muted: hsl(210 40% 98%);
-  --muted-foreground: hsl(215 25% 32%);
-  --border: hsl(214 25% 86%);
+  --muted: #edf1e8;
+  --muted-foreground: #526057;
+  --border: #dce3da;
   --input: hsl(215 16% 47%);
   --ring: hsl(215 25% 32%);
   --destructive: hsl(0 74% 40%);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 }
 
 @layer base {
@@ -483,4 +484,153 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.home-shell {
+  max-inline-size: 82.5rem;
+  margin-inline: auto;
+  padding: 1.125rem 2rem 4rem;
+}
+.editorial-hero {
+  min-block-size: 34rem;
+  display: flex;
+  align-items: end;
+  border-radius: 1.25rem;
+  padding: 3rem 3rem 5rem;
+  color: white;
+  background:
+    linear-gradient(90deg, #0c1c13e0, #0c1c137a 55%, #0c1c1324),
+    url("https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1800&q=85")
+      center / cover,
+    #233c30;
+}
+.editorial-hero > div {
+  max-inline-size: 42rem;
+}
+.editorial-hero h1 {
+  font-size: clamp(2.6rem, 5vw, 4.5rem);
+  line-height: 1.04;
+  margin-block: 1rem;
+  font-weight: 600;
+}
+.editorial-hero em {
+  color: #f3f2d6;
+  font-weight: 500;
+}
+.editorial-hero p {
+  max-inline-size: 32rem;
+  margin-block-end: 1.75rem;
+  color: #f2f5ec;
+}
+.hero-action {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 3rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: 99px;
+  background: #f3f2cf;
+  color: #233c30;
+  font-weight: 700;
+}
+.home-section {
+  padding-block: 3rem;
+}
+.home-section h2 {
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
+  margin-block: 0.5rem;
+}
+.home-section p {
+  color: var(--muted-foreground);
+}
+.home-section .eyebrow {
+  color: #315a43;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.home-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+}
+.home-categories a {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  gap: 1rem;
+  min-block-size: 10rem;
+  padding: 1.5rem;
+  background: #e7ede4;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.home-categories strong {
+  font-size: 1.2rem;
+}
+.home-categories span {
+  color: #315a43;
+  font-size: 0.875rem;
+}
+.home-discover {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  border-block-start: 1px solid var(--border);
+}
+.site-header {
+  background: #f9fbf6;
+}
+.site-footer {
+  background: #233c30;
+  color: #e0e6d1;
+}
+@supports (backdrop-filter: blur(12px)) {
+  .site-header {
+    background: #f9fbf6e8;
+    backdrop-filter: blur(12px);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-header {
+    background: #f9fbf6;
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 42rem) {
+  .home-shell {
+    padding-inline: 0.875rem;
+  }
+  .editorial-hero {
+    min-block-size: 27rem;
+    padding: 1.5rem 1.25rem 3rem;
+  }
+}
+
+.home-listings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+}
+.home-listings a {
+  display: block;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  overflow: clip;
+}
+.home-listings img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.home-listings a > div:not(.photo-placeholder) {
+  padding: 1.25rem;
+}
+.home-listings h3 {
+  margin-block: 0.5rem 1rem;
 }
