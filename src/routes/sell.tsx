@@ -255,6 +255,7 @@ function Sell() {
         "public_email",
       ].includes(name) && !value(name).trim(),
   );
+  const loading = message === "Memuat draf…";
   const invalid = [
     ...(value("asking_price") && !/^[1-9]\d{7,17}$/.test(value("asking_price"))
       ? ["Harga harus berupa angka IDR minimal delapan digit."]
@@ -357,7 +358,9 @@ function Sell() {
         className="editor mt-6"
       >
         {step === 0 && (
-          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
+          <fieldset
+            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+          >
             <legend tabIndex={-1}>Informasi akuisisi</legend>
             {fields.slice(0, 5).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -394,7 +397,9 @@ function Sell() {
           </fieldset>
         )}
         {step === 1 && (
-          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
+          <fieldset
+            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+          >
             <legend tabIndex={-1}>Lokasi, harga, dan rincian</legend>
             {fields.slice(5, 14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -435,7 +440,9 @@ function Sell() {
           </fieldset>
         )}
         {step === 2 && (
-          <fieldset disabled={draft.review_status === "pending" && draft.published !== true}>
+          <fieldset
+            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+          >
             <legend tabIndex={-1}>Kontak dan foto</legend>
             {fields.slice(14).map(([name, label]) => (
               <label key={name} className="field-label">
@@ -605,11 +612,11 @@ function Sell() {
             Kembali
           </Button>
           {step < steps.length - 1 && (
-            <Button type="button" disabled={busy} onClick={() => setStep(step + 1)}>
+            <Button type="button" disabled={busy || loading} onClick={() => setStep(step + 1)}>
               Lanjut
             </Button>
           )}
-          <Button type="submit" disabled={busy || draft.review_status === "pending"}>
+          <Button type="submit" disabled={busy || loading || draft.review_status === "pending"}>
             {busy ? "Menyimpan…" : "Simpan draf"}
           </Button>
           {step === 3 &&

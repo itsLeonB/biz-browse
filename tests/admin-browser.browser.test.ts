@@ -210,6 +210,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await sellerPage.goto(base);
       await clerkTesting.signIn({ page: sellerPage, emailAddress: sellerEmail });
       await sellerPage.goto(`${base}/sell`);
+      await expect(sellerPage.getByLabel("Model operasional")).toBeEnabled();
       await sellerPage.getByLabel("Model operasional").fill("Dikelola pemilik");
       await sellerPage.getByLabel("Skala bisnis").fill("Satu outlet");
       await sellerPage.getByLabel("Judul listing").fill("Draf seller tahan reload");
