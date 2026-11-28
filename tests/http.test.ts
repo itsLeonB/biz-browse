@@ -175,12 +175,25 @@ test("named searches are account-owned and reject invalid criteria", async () =>
   assert.equal(
     (
       await write(first, "POST", {
-        name: "Kategori lama",
-        criteria: { ...criteria, category: ["1"], city: ["1"] },
+        name: "Kategori tidak ada",
+        criteria: { ...criteria, category: ["9223372036854775807"], city: ["1"] },
       })
     ).status,
     400,
   );
+  const emptySearch = await write(first, "POST", {
+    name: "Kategori tanpa hasil",
+    criteria: { ...criteria, category: ["1"], city: ["1"] },
+  });
+  assert.equal(emptySearch.status, 200);
+  const emptyId = ((await emptySearch.json()) as { id: string }).id;
+  assert.equal(
+    ((await (await fetch(url, { headers: first })).json()) as { id: string }[]).some(
+      (item) => item.id === emptyId,
+    ),
+    true,
+  );
+  assert.equal((await write(first, "DELETE", { id: emptyId })).status, 200);
   const created = await write(first, "POST", { name: "Cari warung", criteria });
   assert.equal(created.status, 200);
   const { id } = (await created.json()) as { id: string };
