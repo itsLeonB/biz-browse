@@ -1,6 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { httpAuthHeaders } from "./clerk-http-support";
+import { png } from "./image-fixtures";
 
 const base = process.env.TEST_BASE_URL;
 assert.ok(base, "Set TEST_BASE_URL to the isolated test app; see README.md");
@@ -284,10 +285,6 @@ test(
         headers: { ...(await httpAuthHeaders(admin1)), Origin: new URL(base).origin },
       });
     assert.equal((await publish()).status, 400); // no photo
-    const png = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmWQAAAAASUVORK5CYII=",
-      "base64",
-    );
     response = await fetch(`${base}/api/photos`, {
       method: "POST",
       headers: {

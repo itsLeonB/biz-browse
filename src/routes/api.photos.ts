@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { auth } from "@clerk/tanstack-react-start/server";
+import { Image } from "imagescript";
 import { isAdmin } from "../server/auth.server";
 import { listPhotos, uploadPhoto } from "../server/photos.server";
 
@@ -70,6 +71,17 @@ export const Route = createFileRoute("/api/photos")({
                 String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
                 String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
         if (!valid) return new Response("Invalid photo", { status: 400 });
+        try {
+          await Image.decode(bytes, {
+            maxPixels: 4_000_000,
+            applyOrientation: false,
+            applyColorProfile: false,
+            gainMap: false,
+            threads: 1,
+          });
+        } catch {
+          return new Response("Invalid photo", { status: 400 });
+        }
         const id = await uploadPhoto(listing.data, bytes, type!, userId ?? undefined, admin);
         return id
           ? Response.json({ id }, { headers: { "Cache-Control": "no-store" } })
