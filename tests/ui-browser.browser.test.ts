@@ -232,7 +232,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       res.end(
         req.headers.cookie?.includes("ui-page=admin") ? JSON.stringify([{ id: "photo" }]) : "[]",
       );
-    } else {
+    } else if (req.headers["sec-fetch-dest"] === "document") {
       res.setHeader("Content-Type", "text/html");
       res.setHeader(
         "Set-Cookie",
@@ -241,6 +241,9 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       res.end(
         `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>window.directory=${JSON.stringify(req.url?.includes("page=empty") ? { ...directory, listings: [] } : req.url?.includes("page=invalid") ? null : directory)};window.listing=${JSON.stringify(req.url?.includes("page=detail-no-email") ? { ...listing, public_email: null } : listing)};window.hiddenComparisonIds=[];</script><script src="/bundle.js"></script></body></html>`,
       );
+    } else {
+      res.statusCode = 404;
+      res.end("Not found");
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -278,6 +281,16 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     ]) {
       currentPage = name;
       pageErrors.length = 0;
+      if (name === "admin") {
+        await page.route(
+          "**/bundle.js",
+          async (route) => {
+            await page.request.get(`http://127.0.0.1:${address.port}/favicon.ico`);
+            await route.continue();
+          },
+          { times: 1 },
+        );
+      }
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() => evaluate("!!document.querySelector('main h1')"));
       if (name === "admin") {
