@@ -17,14 +17,19 @@ test(
     const beta = randomUUID();
     const legacy = randomUUID();
     const draft = randomUUID();
+    const literal = randomUUID();
+    const retired = randomUUID();
     let categoryId = "";
     let cityId = "";
     try {
       const city =
         await sql`INSERT INTO cities (name) VALUES (${`Empty city ${randomUUID()}`}) RETURNING id::text`;
       cityId = city[0].id;
+      await sql`INSERT INTO listings (id, business_name, category_id, city_id, asking_price, published) VALUES (${retired}, 'Retired city listing', 2, ${cityId}, 1, true)`;
+      assert.equal((await getDirectory({ city: [cityId] }))?.listings.length, 1);
+      await sql`UPDATE listings SET published = false WHERE id = ${retired}`;
       const emptyCity = await getDirectory({ city: [`00${cityId}`] });
-      assert.deepEqual(emptyCity?.listings, []);
+      assert.equal(emptyCity?.listings.length, 0);
       assert.ok(emptyCity?.cities.some((item) => item.id === cityId));
       assert.equal(await validDirectoryReferences({ city: [cityId] }), true);
       assert.equal(await validDirectoryReferences({ city: ["9223372036854775807"] }), false);
@@ -45,9 +50,22 @@ test(
           (${legacy}, 'Usaha Periode Lama', 'Catatan lama', 400000000, '628333333333', ${categoryId}, 2,
             true, '', '', '', NULL, NULL, NULL, 500000000, 'annual', 'annual'),
           (${draft}, 'Draf Tidak Publik', 'Roti rahasia', 100000000, '628444444444', ${categoryId}, 2,
-            false, 'Hybrid', 'Menengah', 'Bandung', 10, 900000000, 90000000, NULL, '', '')
+            false, 'Hybrid', 'Menengah', 'Bandung', 10, 900000000, 90000000, NULL, '', ''),
+          (${literal}, 'Model Literal Uji', '', 1, '628444444444', ${categoryId}, 2,
+            true, '["Hybrid"]', ${"x".repeat(81)}, '', NULL, NULL, NULL, NULL, '', '')
       `;
 
+      const exactLabels = await getDirectory({
+        category: [categoryId],
+        operatingModel: ['["Hybrid"]'],
+        scale: ["x".repeat(81)],
+      });
+      assert.deepEqual(
+        exactLabels?.listings.map((listing) => listing.business_name),
+        ["Model Literal Uji"],
+      );
+      assert.ok(exactLabels?.operatingModels.includes('["Hybrid"]'));
+      assert.ok(exactLabels?.scales.includes("x".repeat(81)));
       const filtered = await getDirectory({
         q: "roti",
         category: [categoryId],
@@ -65,17 +83,22 @@ test(
 
       const priceOrder = await getDirectory({ category: [categoryId], sort: "price-asc" });
       const names = priceOrder?.listings.map((listing) => listing.business_name) ?? [];
-      assert.deepEqual(names, ["Kedai Uji Beta", "Kedai Uji Alpha", "Usaha Periode Lama"]);
+      assert.deepEqual(names, [
+        "Model Literal Uji",
+        "Kedai Uji Beta",
+        "Kedai Uji Alpha",
+        "Usaha Periode Lama",
+      ]);
 
       const monthlyOnly = await getDirectory({ category: [categoryId], minRevenue: "1" });
       assert.deepEqual(
         monthlyOnly?.listings.map((listing) => listing.business_name),
         ["Kedai Uji Alpha", "Kedai Uji Beta"],
       );
-      assert.deepEqual((await getDirectory({ operatingModel: ["Aset"] }))?.listings, []);
+      assert.equal((await getDirectory({ operatingModel: ["Aset"] }))?.listings.length, 0);
     } finally {
       try {
-        await sql`DELETE FROM listings WHERE id IN (${alpha}, ${beta}, ${legacy}, ${draft})`;
+        await sql`DELETE FROM listings WHERE id IN (${alpha}, ${beta}, ${legacy}, ${draft}, ${literal}, ${retired})`;
         if (categoryId) await sql`DELETE FROM categories WHERE id = ${categoryId}`;
         if (cityId) await sql`DELETE FROM cities WHERE id = ${cityId}`;
       } finally {
