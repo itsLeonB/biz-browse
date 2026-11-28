@@ -7,6 +7,7 @@ const reviewSchema = z
   .object({
     action: z.enum(["approve", "return"]),
     reason: z.string().max(2000).default(""),
+    submissionToken: z.string().min(1).max(100),
   })
   .refine((value) => value.action !== "return" || Boolean(value.reason.trim()));
 
@@ -31,7 +32,12 @@ export const Route = createFileRoute("/api/drafts/$listingId/review")({
         const input = reviewSchema.safeParse(body);
         if (!input.success)
           return new Response("Review action or reason is invalid", { status: 400 });
-        const status = await reviewDraft(params.listingId, input.data.action, input.data.reason);
+        const status = await reviewDraft(
+          params.listingId,
+          input.data.action,
+          input.data.reason,
+          input.data.submissionToken,
+        );
         return new Response(status === 200 ? "Reviewed" : "Not found, incomplete, or stale", {
           status,
           headers: { "Cache-Control": "no-store" },

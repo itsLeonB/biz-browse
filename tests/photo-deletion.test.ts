@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import postgres from "postgres";
 
@@ -13,6 +13,60 @@ declare global {
 }
 
 const database = process.env.TEST_DATABASE_URL;
+
+test(
+  "owners cannot delete pending first-submission photos and owner-admins can add revision photos",
+  { skip: !database },
+  async () => {
+    assert.ok(database);
+    process.env.DATABASE_URL = database;
+    globalThis.testPhotoBucket = {
+      async put() {},
+      async get() {
+        return null;
+      },
+      async delete() {},
+    };
+    const sql = postgres(database, { max: 1 });
+    vi.resetModules();
+    const photos = await import("../src/server/photos.server.ts");
+    const [listing] =
+      await sql`INSERT INTO listings (owner_user_id, review_status) VALUES ('photo-owner', 'draft') RETURNING id`;
+    try {
+      const id = await photos.uploadPhoto(
+        listing.id,
+        new Uint8Array([1]),
+        "image/png",
+        "photo-owner",
+      );
+      await sql`UPDATE listings SET review_status = 'pending' WHERE id = ${listing.id}`;
+      assert.equal(await photos.deletePhoto(id!, "photo-owner"), "not-found");
+      assert.equal((await photos.listPhotos(listing.id, "photo-owner"))?.length, 1);
+      await sql`UPDATE listings SET published = true, review_status = 'published' WHERE id = ${listing.id}`;
+      await sql`INSERT INTO listing_revisions (listing_id, content, status, base_publication_version) VALUES (${listing.id}, '{}', 'returned', 0)`;
+      const { getDrafts, reviewDraft } = await import("../src/server/drafts.server");
+      assert.ok(
+        await photos.uploadPhoto(listing.id, new Uint8Array([2]), "image/png", "photo-owner", true),
+      );
+      assert.equal((await photos.listPhotos(listing.id, "photo-owner"))?.length, 1);
+      await sql`UPDATE listing_revisions SET status = 'pending' WHERE listing_id = ${listing.id}`;
+      const before = (await getDrafts("photo-owner")).listings[0].submission_token;
+      assert.ok(
+        await photos.uploadPhoto(listing.id, new Uint8Array([3]), "image/png", "photo-owner", true),
+      );
+      const after = (await getDrafts("photo-owner")).listings[0].submission_token;
+      assert.notEqual(after, before);
+      assert.equal(await reviewDraft(listing.id, "return", "Needs work", before), 409);
+      assert.equal(await reviewDraft(listing.id, "return", "Needs work", after), 200);
+    } finally {
+      await sql`DELETE FROM listing_revisions WHERE listing_id = ${listing.id}`;
+      await sql`DELETE FROM listing_photos WHERE listing_id = ${listing.id}`;
+      await sql`DELETE FROM listings WHERE id = ${listing.id}`;
+      await sql.end();
+      delete globalThis.testPhotoBucket;
+    }
+  },
+);
 
 test(
   "photo deletion survives storage failure and protects the last published photo",
@@ -45,6 +99,7 @@ test(
     const sql = postgres(database, { max: 1 });
     let listing: { id: string } | undefined;
     try {
+      vi.resetModules();
       const photos = await import("../src/server/photos.server.ts");
       [listing] = await sql<{ id: string }[]>`INSERT INTO listings DEFAULT VALUES RETURNING id`;
       assert.ok(listing);
@@ -139,7 +194,7 @@ test(
         let waiting = 0;
         for (let i = 0; i < 200 && waiting < 2; i++) {
           const [row] =
-            await sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'SELECT l.id, l.published FROM listings l JOIN listing_photos p%'`;
+            await sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'SELECT l.id, l.published,% FROM listings l JOIN listing_photos p%'`;
           waiting = row.count;
           if (waiting < 2) await new Promise((resolve) => setTimeout(resolve, 10));
         }

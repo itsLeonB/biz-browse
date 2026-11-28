@@ -25,17 +25,16 @@ export async function listPhotos(
         console.error("Pending photo deletion failed", error);
       }
     }
-    const allowed = admin
-      ? await sql`SELECT id FROM listings WHERE id = ${listingId}`
-      : await sql`SELECT id FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""}`;
-    if (!allowed.length) return null;
-    if (version !== "public") {
-      const revision =
-        await sql`SELECT listing_id FROM listing_revisions WHERE listing_id = ${listingId}`;
-      if (revision.length)
-        return await sql`SELECT id FROM listing_revision_photos WHERE listing_id = ${listingId} ORDER BY created_at, id`;
-    }
-    return await sql`SELECT id FROM listing_photos WHERE listing_id = ${listingId} ORDER BY created_at, id`;
+    const rows = await sql`
+      SELECT p.id FROM listings l
+      LEFT JOIN LATERAL (
+        SELECT id, created_at FROM listing_revision_photos WHERE listing_id = l.id AND ${version !== "public"} AND EXISTS (SELECT 1 FROM listing_revisions WHERE listing_id = l.id)
+        UNION ALL
+        SELECT id, created_at FROM listing_photos WHERE listing_id = l.id AND (${version === "public"} OR NOT EXISTS (SELECT 1 FROM listing_revisions WHERE listing_id = l.id))
+      ) p ON true
+      WHERE l.id = ${listingId} AND (${admin} OR l.owner_user_id = ${userId ?? ""})
+      ORDER BY p.created_at, p.id`;
+    return rows.length ? rows.filter((row) => row.id !== null) : null;
   } finally {
     await sql.end();
   }
@@ -56,12 +55,23 @@ export async function uploadPhoto(
       const rows = await sql.begin(async (tx) => {
         const current = admin
           ? await tx`SELECT id, owner_user_id, published, review_status FROM listings WHERE id = ${listingId} FOR UPDATE`
-          : await tx`SELECT id, published, review_status FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} FOR UPDATE`;
+          : await tx`SELECT id, owner_user_id, published, review_status FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} FOR UPDATE`;
         if (!current.length || current[0].review_status === "pending") return [];
         const revision =
           await tx`SELECT status FROM listing_revisions WHERE listing_id = ${listingId} FOR UPDATE`;
-        if (revision.length && !admin)
-          return tx`INSERT INTO listing_revision_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
+        if (revision.length) {
+          if (current[0].owner_user_id !== userId) return [];
+          const inserted =
+            await tx`INSERT INTO listing_revision_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
+          await tx`UPDATE listing_revisions SET updated_at = now() WHERE listing_id = ${listingId}`;
+          return inserted;
+        }
+        if (
+          current[0].owner_user_id &&
+          !current[0].published &&
+          current[0].review_status === "published"
+        )
+          return [];
         if (current[0].published) {
           if (admin && !current[0].owner_user_id)
             return tx`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
@@ -107,10 +117,10 @@ export async function deletePhoto(id: string, userId?: string, admin = false) {
   try {
     const result = await sql.begin(async (tx) => {
       let rows =
-        await tx`SELECT l.id, l.published FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} FOR UPDATE OF l`;
+        await tx`SELECT l.id, l.published, l.review_status, l.owner_user_id, l.publication_version FROM listings l JOIN listing_photos p ON p.listing_id = l.id WHERE p.id = ${id} FOR UPDATE OF l`;
       if (!rows.length)
         rows =
-          await tx`SELECT l.id, l.published FROM listings l JOIN listing_revision_photos p ON p.listing_id = l.id WHERE p.id = ${id} FOR UPDATE OF l`;
+          await tx`SELECT l.id, l.published, l.review_status, l.owner_user_id, l.publication_version FROM listings l JOIN listing_revision_photos p ON p.listing_id = l.id WHERE p.id = ${id} FOR UPDATE OF l`;
       if (!rows.length) {
         if (!admin) return null;
         const pending =
@@ -136,12 +146,18 @@ export async function deletePhoto(id: string, userId?: string, admin = false) {
         const deleted =
           await tx`DELETE FROM listing_revision_photos WHERE id = ${id} RETURNING object_key`;
         if (!deleted.length) return null;
+        await tx`UPDATE listing_revisions SET updated_at = now() WHERE listing_id = ${rows[0].id}`;
         const stillPublic =
           await tx`SELECT id FROM listing_photos WHERE object_key = ${deleted[0].object_key}`;
         if (stillPublic.length) return "revision-photo-removed";
         await tx`INSERT INTO pending_photo_deletions (photo_id, object_key) VALUES (${id}, ${deleted[0].object_key}) ON CONFLICT (photo_id) DO NOTHING`;
         return deleted[0].object_key as string;
       }
+      if (
+        rows[0].owner_user_id &&
+        (rows[0].review_status === "pending" || Number(rows[0].publication_version) > 0)
+      )
+        return null;
       if (rows[0].published) {
         const owned = await tx`SELECT owner_user_id FROM listings WHERE id = ${rows[0].id}`;
         if (owned[0].owner_user_id) return null;

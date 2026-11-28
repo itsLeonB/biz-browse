@@ -32,9 +32,20 @@ test(
         await sql`INSERT INTO categories (name) VALUES ('Revision test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
       const cities =
         await sql`INSERT INTO cities (name) VALUES ('Kota revision test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
-      const { draftSchema, getDrafts, saveDraft, reviewDraft } =
-        await import("../src/server/drafts.server");
-      const { getPublicListing, unpublish } = await import("../src/server/publication.server");
+      const {
+        draftSchema,
+        getDrafts,
+        saveDraft,
+        reviewDraft: reviewWithToken,
+      } = await import("../src/server/drafts.server");
+      const { getPublicListing, publish, unpublish } =
+        await import("../src/server/publication.server");
+      const reviewDraft = async (id: string, action: "approve" | "return", reason: string) => {
+        const token = (await getDrafts("revision-owner")).listings.find(
+          (row) => row.id === id,
+        )?.submission_token;
+        return reviewWithToken(id, action, reason, token);
+      };
       const values = {
         id: "",
         business_name: "Usaha disetujui",
@@ -68,6 +79,7 @@ test(
       if (created.status !== 200) return;
       listingId = created.id;
       assert.match(listingId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
+      assert.equal(await publish(listingId), 409);
       const originalPhoto =
         await sql`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${crypto.randomUUID()}, 'image/png') RETURNING id`;
       assert.match(originalPhoto[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
@@ -118,6 +130,10 @@ test(
           )
         ).status,
         200,
+      );
+      assert.equal(
+        await reviewWithToken(listingId, "approve", "", sellerRevision!.submission_token),
+        409,
       );
       assert.equal(await reviewDraft(listingId, "approve", ""), 400);
       assert.equal((await getPublicListing(listingId))?.business_name, "Usaha disetujui");
@@ -188,17 +204,26 @@ test(
       assert.equal(withdrawn, true);
       assert.equal(await reviewDraft(listingId, "approve", ""), 409);
       assert.equal(await getPublicListing(listingId), null);
+      if (
+        (await getDrafts("revision-owner")).listings.find((item) => item.id === listingId)
+          ?.revision_status
+      ) {
+        assert.equal(await publish(listingId), 409);
+      }
       const resumed = await saveDraft(
         draftSchema.parse({ ...values, id: listingId, business_name: "Revisi setelah ditarik" }),
         "revision-owner",
       );
       assert.equal(resumed.status, 200);
+      assert.equal(await publish(listingId), 409);
       assert.equal(await reviewDraft(listingId, "approve", ""), 200);
       assert.equal(await getPublicListing(listingId), null);
       assert.equal(
         (await sql`SELECT published FROM listings WHERE id = ${listingId}`)[0].published,
         false,
       );
+      assert.equal(await publish(listingId), 200);
+      assert.equal((await getPublicListing(listingId))?.business_name, "Revisi setelah ditarik");
     } finally {
       if (listingId) {
         await sql`DELETE FROM listing_photos WHERE listing_id = ${listingId}`;

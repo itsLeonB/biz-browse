@@ -32,7 +32,7 @@ test(
         await sql`INSERT INTO categories (name) VALUES ('Submission test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
       const cities =
         await sql`INSERT INTO cities (name) VALUES ('Kota submission test') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
-      const { draftSchema, saveDraft, submitDraft, reviewDraft } =
+      const { draftSchema, getDrafts, saveDraft, submitDraft, reviewDraft } =
         await import("../src/server/drafts.server");
       const { getPublicListing } = await import("../src/server/publication.server");
       const draft = draftSchema.parse({
@@ -79,21 +79,33 @@ test(
       assert.equal(hidden[0].published, false);
       assert.equal(hidden[0].review_status, "pending");
       assert.equal(await getPublicListing(listingId), null);
-      assert.equal(await reviewDraft(listingId, "return", ""), 400);
-      assert.equal(await reviewDraft(listingId, "return", "Tambahkan rincian aset."), 200);
+      const firstToken = (await getDrafts("submission-seller")).listings.find(
+        (row) => row.id === listingId,
+      )?.submission_token;
+      assert.equal(typeof firstToken, "string");
+      assert.equal(await reviewDraft(listingId, "return", "", firstToken), 400);
+      assert.equal(
+        await reviewDraft(listingId, "return", "Tambahkan rincian aset.", firstToken),
+        200,
+      );
       const returned =
         await sql`SELECT published, review_status, review_reason FROM listings WHERE id = ${listingId}`;
       assert.equal(returned[0].published, false);
       assert.equal(returned[0].review_status, "returned");
       assert.equal(returned[0].review_reason, "Tambahkan rincian aset.");
       assert.deepEqual(await submitDraft(listingId, "submission-seller"), { status: 200 });
-      assert.equal(await reviewDraft(listingId, "approve", ""), 200);
+      assert.equal(await reviewDraft(listingId, "approve", "", firstToken), 409);
+      const secondToken = (await getDrafts("submission-seller")).listings.find(
+        (row) => row.id === listingId,
+      )?.submission_token;
+      assert.notEqual(secondToken, firstToken);
+      assert.equal(await reviewDraft(listingId, "approve", "", secondToken), 200);
       const approved =
         await sql`SELECT published, review_status FROM listings WHERE id = ${listingId}`;
       assert.equal(approved[0].published, true);
       assert.equal(approved[0].review_status, "published");
       assert.equal((await getPublicListing(listingId))?.business_name, "Penawaran tertunda");
-      assert.equal(await reviewDraft(listingId, "approve", ""), 409);
+      assert.equal(await reviewDraft(listingId, "approve", "", secondToken), 409);
       assert.equal(
         (await sql`SELECT id FROM listings WHERE id = ${listingId} AND published`).length,
         1,

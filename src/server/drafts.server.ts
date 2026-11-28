@@ -101,8 +101,8 @@ export async function getDrafts(ownerUserId?: string) {
   try {
     const [listings, categories, cities] = await Promise.all([
       ownerUserId
-        ? sql`SELECT l.*, r.content AS revision_content, r.status AS revision_status, r.reason AS revision_reason FROM listings l LEFT JOIN listing_revisions r ON r.listing_id = l.id WHERE l.owner_user_id = ${ownerUserId} ORDER BY l.updated_at DESC`
-        : sql`SELECT l.*, r.content AS revision_content, r.status AS revision_status, r.reason AS revision_reason FROM listings l LEFT JOIN listing_revisions r ON r.listing_id = l.id ORDER BY l.updated_at DESC`,
+        ? sql`SELECT l.*, CASE WHEN r.listing_id IS NULL THEN 'l:' || l.xmin::text || ':' || extract(epoch FROM l.updated_at)::text ELSE 'r:' || r.xmin::text || ':' || extract(epoch FROM r.updated_at)::text END AS submission_token, r.content AS revision_content, r.status AS revision_status, r.reason AS revision_reason FROM listings l LEFT JOIN listing_revisions r ON r.listing_id = l.id WHERE l.owner_user_id = ${ownerUserId} ORDER BY l.updated_at DESC`
+        : sql`SELECT l.*, CASE WHEN r.listing_id IS NULL THEN 'l:' || l.xmin::text || ':' || extract(epoch FROM l.updated_at)::text ELSE 'r:' || r.xmin::text || ':' || extract(epoch FROM r.updated_at)::text END AS submission_token, r.content AS revision_content, r.status AS revision_status, r.reason AS revision_reason FROM listings l LEFT JOIN listing_revisions r ON r.listing_id = l.id ORDER BY l.updated_at DESC`,
       sql`SELECT id::text, name FROM categories ORDER BY name`,
       sql`SELECT id::text, name FROM cities ORDER BY name`,
     ]);
@@ -152,15 +152,23 @@ export async function submitDraft(id: string, ownerUserId: string) {
   }
 }
 
-export async function reviewDraft(id: string, action: "approve" | "return", reason: string) {
+export async function reviewDraft(
+  id: string,
+  action: "approve" | "return",
+  reason: string,
+  submissionToken: string,
+) {
   const sql = db();
   try {
     return await sql.begin(async (tx) => {
-      const rows = await tx`SELECT * FROM listings WHERE id = ${id} FOR UPDATE`;
+      const rows =
+        await tx`SELECT *, 'l:' || xmin::text || ':' || extract(epoch FROM updated_at)::text AS submission_token FROM listings WHERE id = ${id} FOR UPDATE`;
       const listing = rows[0];
       if (!listing || !listing.owner_user_id) return 404;
       const revisions =
-        await tx`SELECT * FROM listing_revisions WHERE listing_id = ${id} FOR UPDATE`;
+        await tx`SELECT *, 'r:' || xmin::text || ':' || extract(epoch FROM updated_at)::text AS submission_token FROM listing_revisions WHERE listing_id = ${id} FOR UPDATE`;
+      if ((revisions[0]?.submission_token ?? listing.submission_token) !== submissionToken)
+        return 409;
       if (revisions.length) {
         const revision = revisions[0];
         if (

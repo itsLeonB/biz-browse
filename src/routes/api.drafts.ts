@@ -6,12 +6,13 @@ import { draftSchema, getDrafts, saveDraft } from "../server/drafts.server";
 export const Route = createFileRoute("/api/drafts")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const admin = await isAdmin();
         const { isAuthenticated, userId } = await auth();
-        if (!admin && (!isAuthenticated || !userId))
+        const sellerScope = new URL(request.url).searchParams.get("scope") === "seller";
+        if ((!admin || sellerScope) && (!isAuthenticated || !userId))
           return new Response("Forbidden", { status: 403 });
-        return Response.json(await getDrafts(admin ? undefined : userId!), {
+        return Response.json(await getDrafts(admin && !sellerScope ? undefined : userId!), {
           headers: { "Cache-Control": "no-store" },
         });
       },

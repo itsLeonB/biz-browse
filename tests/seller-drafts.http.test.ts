@@ -72,6 +72,18 @@ test(
     };
     assert.ok(mine.listings.some((listing) => listing.id === id));
     assert.ok(!theirs.listings.some((listing) => listing.id === id));
+    const adminSeller = (await (
+      await fetch(`${base}/api/drafts?scope=seller`, { headers: admin })
+    ).json()) as { listings: { id: string }[] };
+    assert.ok(!adminSeller.listings.some((listing) => listing.id === id));
+    const submissionToken = async () => {
+      const data = (await (await fetch(`${base}/api/drafts`, { headers: admin })).json()) as {
+        listings: { id: string; submission_token: string }[];
+      };
+      const token = data.listings.find((item) => item.id === id)?.submission_token;
+      assert.ok(token);
+      return token;
+    };
     assert.equal(
       (await save(second, { ...draft, id, business_name: "Diambil penjual lain" })).status,
       404,
@@ -107,7 +119,7 @@ test(
         await fetch(`${base}/api/drafts/${id}/review`, {
           method: "POST",
           headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "approve" }),
+          body: JSON.stringify({ action: "approve", submissionToken: await submissionToken() }),
         })
       ).status,
       200,
@@ -153,7 +165,11 @@ test(
         await fetch(`${base}/api/drafts/${id}/review`, {
           method: "POST",
           headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "return", reason: "Perjelas rincian aset." }),
+          body: JSON.stringify({
+            action: "return",
+            reason: "Perjelas rincian aset.",
+            submissionToken: await submissionToken(),
+          }),
         })
       ).status,
       200,
@@ -169,7 +185,7 @@ test(
         await fetch(`${base}/api/drafts/${id}/review`, {
           method: "POST",
           headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "approve" }),
+          body: JSON.stringify({ action: "approve", submissionToken: await submissionToken() }),
         })
       ).status,
       200,
@@ -207,7 +223,7 @@ test(
         await fetch(`${base}/api/drafts/${id}/review`, {
           method: "POST",
           headers: { ...admin, Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "approve" }),
+          body: JSON.stringify({ action: "approve", submissionToken: await submissionToken() }),
         })
       ).status,
       409,
@@ -227,7 +243,7 @@ test(
         await fetch(`${base}/api/drafts/${id}/review`, {
           method: "POST",
           headers: { ...first, Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "approve" }),
+          body: JSON.stringify({ action: "approve", submissionToken: await submissionToken() }),
         })
       ).status,
       403,

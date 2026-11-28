@@ -247,12 +247,14 @@ test(
         "1795777375510_seller-submission-review.sql",
         "1795779368624_published-listing-revisions.sql",
       ];
-      for (const [index, file] of migrationFiles.entries())
+      for (const [index, file] of migrationFiles.slice(0, 4).entries())
         await copyFile(`db/${file}`, join(dir, `${String(index + 1).padStart(3, "0")}_${file}`));
       await exec(process.execPath, args, { env, timeout: 15000 });
       const legacy = await sql.unsafe(
         `INSERT INTO "${schema}".listings (business_name, published, price_excludes, revenue_period, revenue_meaning) VALUES ('Legacy public listing', true, 'Properti', 'per kuartal', 'Penjualan kotor') RETURNING id`,
       );
+      await copyFile(`db/${migrationFiles[4]}`, join(dir, `005_${migrationFiles[4]}`));
+      await exec(process.execPath, args, { env, timeout: 15000 });
       const values = await sql.unsafe(
         `SELECT id, owner_user_id, publication_version, price_excludes, revenue_period, revenue_meaning FROM "${schema}".listings WHERE id = '${legacy[0].id}'`,
       );
