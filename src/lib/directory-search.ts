@@ -5,7 +5,7 @@ const id = z
   .regex(/^\d{1,19}$/)
   .refine((value) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9223372036854775807n)
   .transform((value) => BigInt(value).toString());
-const choice = z.string().min(1);
+const choice = z.string().min(1).max(10000);
 const amount = z.string().regex(/^\d{0,18}$/);
 const range = (min: string, max: string) =>
   !min || !max || (/^\d+$/.test(min) && /^\d+$/.test(max) && BigInt(min) <= BigInt(max));

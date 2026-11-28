@@ -59,9 +59,14 @@ test("literal array-like model labels remain literal", () => {
   assert.deepEqual(criteria?.operatingModel, ['["Hybrid"]']);
 });
 
-test("stored filter labels longer than 80 characters remain usable", () => {
-  const criteria = normalizeDirectorySearch(directorySearchFromUrl(`scale=${"x".repeat(81)}`));
-  assert.deepEqual(criteria?.scale, ["x".repeat(81)]);
+test("filter labels accept the draft text limit but reject longer values", () => {
+  for (const length of [81, 10000]) {
+    const criteria = normalizeDirectorySearch(
+      directorySearchFromUrl(`scale=${"x".repeat(length)}`),
+    );
+    assert.deepEqual(criteria?.scale, ["x".repeat(length)]);
+  }
+  assert.equal(normalizeDirectorySearch({ operatingModel: ["x".repeat(10001)] }), null);
 });
 
 test("directory criteria reject unknown fields, unsupported values, and reversed ranges", () => {
