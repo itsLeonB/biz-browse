@@ -13,6 +13,8 @@ test(
     const cases: [string, string[]][] = [
       ["", ["Warung Mawar Uji", "Salon Melati Uji"]],
       ["?category=2", ["Warung Mawar Uji"]],
+      ["?q=Warung&category=&city=", ["Warung Mawar Uji"]],
+      ["?category=&category=02&city=002", ["Warung Mawar Uji"]],
       ["?city=3", ["Salon Melati Uji"]],
       ["?minPrice=150000000", ["Salon Melati Uji"]],
       ["?maxPrice=100000000", ["Warung Mawar Uji"]],
@@ -141,6 +143,7 @@ test(
         "Salon Melati Uji",
         "Kedai Uji Alpha",
       ].map((name) => sorted.indexOf(name));
+      assert.ok(sortedNames.every((position) => position >= 0));
       assert.deepEqual(
         sortedNames,
         [...sortedNames].sort((a, b) => a - b),

@@ -2,7 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { getDirectory } from "../src/server/directory.server";
+import { getDirectory, validDirectoryReferences } from "../src/server/directory.server";
 
 test(
   "public acquisition query filters stored fields, sorts prices, and keeps legacy periods separate",
@@ -18,7 +18,16 @@ test(
     const legacy = randomUUID();
     const draft = randomUUID();
     let categoryId = "";
+    let cityId = "";
     try {
+      const city =
+        await sql`INSERT INTO cities (name) VALUES (${`Empty city ${randomUUID()}`}) RETURNING id::text`;
+      cityId = city[0].id;
+      const emptyCity = await getDirectory({ city: [`00${cityId}`] });
+      assert.deepEqual(emptyCity?.listings, []);
+      assert.ok(emptyCity?.cities.some((item) => item.id === cityId));
+      assert.equal(await validDirectoryReferences({ city: [cityId] }), true);
+      assert.equal(await validDirectoryReferences({ city: ["9223372036854775807"] }), false);
       const category = await sql`
         INSERT INTO categories (name) VALUES (${`Query test ${randomUUID()}`}) RETURNING id`;
       categoryId = category[0].id;
@@ -59,14 +68,16 @@ test(
       assert.deepEqual(names, ["Kedai Uji Beta", "Kedai Uji Alpha", "Usaha Periode Lama"]);
 
       const monthlyOnly = await getDirectory({ category: [categoryId], minRevenue: "1" });
-      assert.ok(
-        !monthlyOnly?.listings.some((listing) => listing.business_name === "Usaha Periode Lama"),
+      assert.deepEqual(
+        monthlyOnly?.listings.map((listing) => listing.business_name),
+        ["Kedai Uji Alpha", "Kedai Uji Beta"],
       );
-      assert.equal(await getDirectory({ operatingModel: ["Aset"] }), null);
+      assert.deepEqual((await getDirectory({ operatingModel: ["Aset"] }))?.listings, []);
     } finally {
       try {
         await sql`DELETE FROM listings WHERE id IN (${alpha}, ${beta}, ${legacy}, ${draft})`;
         if (categoryId) await sql`DELETE FROM categories WHERE id = ${categoryId}`;
+        if (cityId) await sql`DELETE FROM cities WHERE id = ${cityId}`;
       } finally {
         await sql.end();
         if (previousUrl === undefined) delete process.env.DATABASE_URL;

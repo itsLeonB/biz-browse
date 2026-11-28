@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { directorySearchSchema } from "../lib/directory-search";
 import { removeSavedSearch, saveSearch, savedSearches } from "../server/saved-searches.server";
-import { getDirectory } from "../server/directory.server";
+import { validDirectoryReferences } from "../server/directory.server";
 
 const createInput = z.strictObject({
   name: z.string().trim().min(1).max(80),
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/api/saved-searches")({
         if (!isAuthenticated || !userId) return new Response("Unauthorized", { status: 401 });
         if (!validMutation(request)) return new Response("Forbidden", { status: 403 });
         const parsed = createInput.safeParse(await request.json().catch(() => null));
-        if (!parsed.success || !(await getDirectory(parsed.data.criteria)))
+        if (!parsed.success || !(await validDirectoryReferences(parsed.data.criteria)))
           return new Response("Invalid search", { status: 400 });
         const row = await saveSearch(userId, parsed.data.name, parsed.data.criteria);
         if (!row) return new Response("Invalid search", { status: 400 });

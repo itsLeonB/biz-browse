@@ -1,5 +1,42 @@
 import postgres from "postgres";
-import { directorySearchSchema } from "../lib/directory-search";
+import { directorySearchSchema, type DirectorySearch } from "../lib/directory-search";
+
+async function taxonomy(sql: postgres.Sql, filters: DirectorySearch) {
+  const [categories, cities] = await Promise.all([
+    sql<
+      { id: string; name: string }[]
+    >`SELECT c.id::text, c.name FROM categories c WHERE c.id = ANY(${filters.category}::bigint[]) OR EXISTS (SELECT 1 FROM listings l WHERE l.category_id = c.id AND l.published) ORDER BY c.name`,
+    sql<
+      { id: string; name: string }[]
+    >`SELECT c.id::text, c.name FROM cities c WHERE c.id = ANY(${filters.city}::bigint[]) OR EXISTS (SELECT 1 FROM listings l WHERE l.city_id = c.id AND l.published) ORDER BY c.name`,
+  ]);
+  if (
+    filters.category.some((id) => !categories.some((item) => item.id === id)) ||
+    filters.city.some((id) => !cities.some((item) => item.id === id))
+  )
+    return null;
+  return { categories, cities };
+}
+
+export async function validDirectoryReferences(input: unknown) {
+  const parsed = directorySearchSchema.safeParse(input);
+  if (!parsed.success) return false;
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+  const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+  try {
+    const { category, city } = parsed.data;
+    const [categories, cities] = await Promise.all([
+      sql<{ id: string }[]>`SELECT id::text FROM categories WHERE id = ANY(${category}::bigint[])`,
+      sql<{ id: string }[]>`SELECT id::text FROM cities WHERE id = ANY(${city}::bigint[])`,
+    ]);
+    return (
+      category.every((id) => categories.some((item) => item.id === id)) &&
+      city.every((id) => cities.some((item) => item.id === id))
+    );
+  } finally {
+    await sql.end();
+  }
+}
 
 export async function getDirectory(input: unknown) {
   const parsed = directorySearchSchema.safeParse(input);
@@ -8,13 +45,8 @@ export async function getDirectory(input: unknown) {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
   const sql = postgres(process.env.DATABASE_URL, { max: 1 });
   try {
-    const [categories, cities, operatingModels, scales] = await Promise.all([
-      sql<
-        { id: string; name: string }[]
-      >`SELECT c.id::text, c.name FROM categories c WHERE EXISTS (SELECT 1 FROM listings l WHERE l.category_id = c.id AND l.published) ORDER BY c.name`,
-      sql<
-        { id: string; name: string }[]
-      >`SELECT c.id::text, c.name FROM cities c WHERE EXISTS (SELECT 1 FROM listings l WHERE l.city_id = c.id AND l.published) ORDER BY c.name`,
+    const [references, operatingModels, scales] = await Promise.all([
+      taxonomy(sql, filters),
       sql<
         { value: string }[]
       >`SELECT DISTINCT operating_model AS value FROM listings WHERE published AND operating_model <> '' ORDER BY value`,
@@ -22,15 +54,8 @@ export async function getDirectory(input: unknown) {
         { value: string }[]
       >`SELECT DISTINCT business_scale AS value FROM listings WHERE published AND business_scale <> '' ORDER BY value`,
     ]);
-    if (
-      filters.category.some((id) => !categories.some((item) => item.id === id)) ||
-      filters.city.some((id) => !cities.some((item) => item.id === id)) ||
-      filters.operatingModel.some(
-        (value) => !operatingModels.some((item) => item.value === value),
-      ) ||
-      filters.scale.some((value) => !scales.some((item) => item.value === value))
-    )
-      return null;
+    if (!references) return null;
+    const { categories, cities } = references;
 
     const listings = await sql<
       {
@@ -73,8 +98,10 @@ export async function getDirectory(input: unknown) {
     return {
       categories,
       cities,
-      operatingModels: operatingModels.map(({ value }) => value),
-      scales: scales.map(({ value }) => value),
+      operatingModels: [
+        ...new Set([...operatingModels.map(({ value }) => value), ...filters.operatingModel]),
+      ],
+      scales: [...new Set([...scales.map(({ value }) => value), ...filters.scale])],
       listings,
     };
   } finally {

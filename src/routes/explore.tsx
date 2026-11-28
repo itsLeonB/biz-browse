@@ -44,13 +44,11 @@ export const Route = createFileRoute("/explore")({
       Memuat bisnis…
     </main>
   ),
-  errorComponent: ({ reset }) => (
+  errorComponent: () => (
     <main id="main-content" tabIndex={-1} className="page-shell" role="alert">
       <h1>Bisnis belum dapat dimuat</h1>
       <p>Periksa koneksi Anda dan coba lagi.</p>
-      <button type="button" onClick={reset}>
-        Coba lagi
-      </button>
+      <a href="">Coba lagi</a>
     </main>
   ),
   component: Directory,
@@ -67,15 +65,30 @@ function Directory() {
   const [saveStatus, setSaveStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const filters = normalizeDirectorySearch(raw);
+  const criteriaKey =
+    filters &&
+    JSON.stringify({
+      ...filters,
+      category: [...filters.category].sort(),
+      city: [...filters.city].sort(),
+      operatingModel: [...filters.operatingModel].sort(),
+      scale: [...filters.scale].sort(),
+    });
   useEffect(() => {
     setHydrated(true);
-    const pending = sessionStorage.getItem("pending-saved-search-name");
-    if (pending) {
-      setSearchName(pending);
-      setSaveStatus("Masuk kembali untuk menyimpan pencarian ini, lalu tekan Simpan pencarian.");
+    setSearchName("");
+    setSaveStatus("");
+    try {
+      const pending = JSON.parse(sessionStorage.getItem("pending-saved-search-name") ?? "null");
+      if (pending?.criteria === criteriaKey && typeof pending.name === "string") {
+        setSearchName(pending.name);
+        setSaveStatus("Masuk kembali untuk menyimpan pencarian ini, lalu tekan Simpan pencarian.");
+      }
+    } catch {
+      // Storage is optional; browsing must still work.
     }
-  }, []);
-  const filters = normalizeDirectorySearch(raw);
+  }, [criteriaKey]);
   if (!data || !filters)
     return (
       <main id="main-content" tabIndex={-1} className="page-shell">
@@ -102,14 +115,25 @@ function Directory() {
         body: JSON.stringify({ name: searchName, criteria }),
       });
       if (response.status === 401) {
-        sessionStorage.setItem("pending-saved-search-name", searchName);
+        try {
+          sessionStorage.setItem(
+            "pending-saved-search-name",
+            JSON.stringify({ name: searchName, criteria: criteriaKey }),
+          );
+        } catch {
+          // The buyer can re-enter the name after signing in.
+        }
         window.location.assign(
           `/sign-in?redirect_url=${encodeURIComponent(`/explore${directorySearchToUrl(criteria)}`)}`,
         );
         return;
       }
       if (!response.ok) throw new Error();
-      sessionStorage.removeItem("pending-saved-search-name");
+      try {
+        sessionStorage.removeItem("pending-saved-search-name");
+      } catch {
+        // Cleanup failure does not undo the saved search.
+      }
       setSearchName("");
       setSaveStatus("Pencarian tersimpan di profil pembeli.");
     } catch {

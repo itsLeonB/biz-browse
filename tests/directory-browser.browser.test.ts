@@ -23,7 +23,7 @@ test("buyer filters acquisitions, changes presentation, and opens a listing", as
   await expect(page).toHaveURL(/view=list/);
   await page.getByRole("link", { name: /Hapus filter Kuliner Uji/ }).click();
   await expect(page).not.toHaveURL(/category=/);
-  await page.getByRole("link", { name: /Warung Mawar Uji/ }).click();
+  await page.locator('a[href="/listings/10000000-0000-4000-8000-000000000001"]').click();
   await expect(page).toHaveURL(/\/listings\/10000000-0000-4000-8000-000000000001$/);
   await expect(page.locator("h1")).toHaveText("Warung Mawar Uji");
 });

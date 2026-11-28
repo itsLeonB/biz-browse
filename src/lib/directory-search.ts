@@ -3,8 +3,9 @@ import { z } from "zod";
 const id = z
   .string()
   .regex(/^\d{1,19}$/)
-  .refine((value) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9223372036854775807n);
-const choice = z.string().min(1).max(80);
+  .refine((value) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9223372036854775807n)
+  .transform((value) => BigInt(value).toString());
+const choice = z.string().min(1);
 const amount = z.string().regex(/^\d{0,18}$/);
 const range = (min: string, max: string) =>
   !min || !max || (/^\d+$/.test(min) && /^\d+$/.test(max) && BigInt(min) <= BigInt(max));
@@ -75,7 +76,12 @@ export function directorySearchFromUrl(search: string): Record<string, unknown> 
   const criteria: Record<string, unknown> = {};
   for (const key of knownKeys) {
     const values = params.getAll(key);
-    if (values.length) criteria[key] = repeatedKeys.has(key) ? values : values[0];
+    if (values.length)
+      criteria[key] = repeatedKeys.has(key)
+        ? key === "category" || key === "city"
+          ? values.filter(Boolean)
+          : values
+        : values[0];
   }
   for (const key of params.keys()) {
     if (!knownKeys.has(key)) criteria[key] = "invalid";
@@ -88,7 +94,11 @@ export function normalizeDirectorySearch(search: Record<string, unknown>): Direc
   for (const key of repeatedKeys) {
     const value = normalized[key];
     const encoded = Array.isArray(value) && value.length === 1 ? value[0] : value;
-    if (typeof encoded === "string" && encoded.startsWith("[")) {
+    if (
+      (key === "category" || key === "city") &&
+      typeof encoded === "string" &&
+      encoded.startsWith("[")
+    ) {
       try {
         normalized[key] = JSON.parse(encoded);
       } catch {
