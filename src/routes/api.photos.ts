@@ -13,7 +13,7 @@ const body = z.discriminatedUnion("action", [
     size: z
       .number()
       .int()
-      .min(32)
+      .min(13)
       .max(5 * 1024 * 1024),
   }),
   z.object({ action: z.literal("complete"), listingId: uuid, uploadId: z.string().max(4096) }),

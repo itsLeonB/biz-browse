@@ -153,12 +153,14 @@ export async function completePhoto(
     const id = await sql.begin(async (tx) => {
       const current = await editableState(tx, listingId, userId, admin);
       if (!current || current.state !== upload.state) return null;
-      const object = await env.PHOTOS.get(upload.key, { range: { offset: 0, length: 32 } });
+      const object = await env.PHOTOS.get(upload.key, {
+        range: { offset: 0, length: Math.min(32, upload.size) },
+      });
       if (
         !object ||
         object.size !== upload.size ||
         object.size > 5 * 1024 * 1024 ||
-        object.size < 32 ||
+        object.size < 13 ||
         object.httpMetadata?.contentType !== upload.type
       )
         return null;
@@ -200,7 +202,7 @@ export async function completePhoto(
         try {
           await env.PHOTOS.delete(finalKey);
         } catch {
-          await sql`INSERT INTO pending_photo_deletions (photo_id, object_key) VALUES (${finalKey}, ${finalKey}) ON CONFLICT (object_key) DO NOTHING`;
+          await sql`INSERT INTO pending_photo_deletions (photo_id, object_key) VALUES (uuidv7(), ${finalKey}) ON CONFLICT (object_key) DO NOTHING`;
         }
       }
       try {
