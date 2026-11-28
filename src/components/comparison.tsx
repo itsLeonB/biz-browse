@@ -33,7 +33,9 @@ function getIds() {
     return Array.isArray(stored)
       ? [
           ...new Set(
-            stored.filter((id): id is string => typeof id === "string" && uuidPattern.test(id)),
+            stored
+              .filter((id): id is string => typeof id === "string" && uuidPattern.test(id))
+              .map((id) => id.toLowerCase()),
           ),
         ].slice(0, 3)
       : [];
@@ -43,12 +45,15 @@ function getIds() {
 }
 
 function saveIds(ids: string[]) {
-  const unique = [...new Set(ids.filter((id) => uuidPattern.test(id)))].slice(0, 3);
+  const unique = [
+    ...new Set(ids.filter((id) => uuidPattern.test(id)).map((id) => id.toLowerCase())),
+  ].slice(0, 3);
   sessionStorage.setItem(storageKey, JSON.stringify(unique));
   window.dispatchEvent(new Event(changedEvent));
 }
 
 function toggleComparison(id: string, selected: boolean) {
+  id = id.toLowerCase();
   const current = getIds();
   if (selected && !current.includes(id) && current.length < 3) saveIds([...current, id]);
   if (!selected) saveIds(current.filter((item) => item !== id));
@@ -67,7 +72,7 @@ function useComparisonIds() {
 
 export function CompareControl({ id, name }: { id: string; name: string }) {
   const ids = useComparisonIds();
-  const selected = ids.includes(id);
+  const selected = ids.includes(id.toLowerCase());
   const capped = !selected && ids.length === 3;
   return (
     <label className="compare-control">
@@ -154,11 +159,12 @@ export function ComparisonView() {
   const ids = useComparisonIds();
   const [listings, setListings] = useState<Listing[]>([]);
   const [error, setError] = useState(false);
-  const [loadedIds, setLoadedIds] = useState("");
+  const [loadedIds, setLoadedIds] = useState<string | null>(null);
   const idsKey = ids.join(",");
   useEffect(() => {
     let active = true;
     setError(false);
+    setLoadedIds(null);
     void loadListings(ids)
       .then((items) => {
         if (active) {

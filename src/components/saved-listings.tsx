@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/tanstack-react-start";
 import { Button } from "@/components/ui/button";
 import { FavoriteButton } from "@/components/favorite-button";
 
@@ -11,6 +12,18 @@ type Listing = {
   photo: string | null;
 };
 export function SavedListings() {
+  const { isLoaded, isSignedIn, sessionId } = useAuth();
+  if (!isLoaded) return <p>Memuat listing…</p>;
+  if (!isSignedIn || !sessionId)
+    return (
+      <p>
+        Sesi berakhir. <a href="/sign-in?redirect_url=%2Fprofile">Masuk kembali</a>.
+      </p>
+    );
+  return <SavedListingsForSession key={sessionId} sessionId={sessionId} />;
+}
+
+function SavedListingsForSession({ sessionId }: { sessionId: string }) {
   const [items, setItems] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
@@ -30,7 +43,13 @@ export function SavedListings() {
   }
   useEffect(() => {
     void load();
-  }, []);
+    const signOut = (event: Event) => {
+      const change = (event as CustomEvent<{ session: string; signedOut?: true }>).detail;
+      if (change.session === sessionId && change.signedOut) setSignedOut(true);
+    };
+    window.addEventListener("alihusaha:favorites-change", signOut);
+    return () => window.removeEventListener("alihusaha:favorites-change", signOut);
+  }, [sessionId]);
   return (
     <section className="profile-panel" aria-labelledby="saved-heading">
       <p className="eyebrow">KOLEKSI ANDA</p>
@@ -85,6 +104,7 @@ export function SavedListings() {
               )}
               <FavoriteButton
                 id={item.id}
+                initiallySaved
                 name={item.business_name ?? "listing tidak tersedia"}
                 onRemove={() =>
                   setItems((current) => current?.filter((x) => x.id !== item.id) ?? null)

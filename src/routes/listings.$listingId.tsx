@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -35,6 +35,8 @@ export const Route = createFileRoute("/listings/$listingId")({
 });
 function Listing() {
   const listing = Route.useLoaderData();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [preparedMessage, setPreparedMessage] = useState<string | null>(null);
   const [contactError, setContactError] = useState<string | null>(null);
   const prepareMessage = (event: FormEvent<HTMLFormElement>) => {
@@ -209,17 +211,25 @@ function Listing() {
             <section className="detail-enquiry" aria-labelledby="enquiry-heading">
               <h3 id="enquiry-heading">Tanyakan tentang bisnis ini</h3>
               <p>Nama dan pesan wajib. Anggaran dan kontak balasan boleh dikosongkan.</p>
-              <form onSubmit={prepareMessage}>
+              <form onSubmit={prepareMessage} onChange={() => setPreparedMessage(null)}>
                 <label htmlFor="buyer-name">
                   Nama <span aria-hidden="true">*</span>
                 </label>
-                <input id="buyer-name" name="name" autoComplete="name" maxLength={100} required />
+                <input
+                  id="buyer-name"
+                  name="name"
+                  autoComplete="name"
+                  maxLength={100}
+                  required
+                  disabled={!ready}
+                />
                 <label htmlFor="buyer-budget">Anggaran (opsional)</label>
-                <input id="buyer-budget" name="budget" maxLength={100} />
+                <input id="buyer-budget" name="budget" maxLength={100} disabled={!ready} />
                 <label htmlFor="buyer-reply-contact">Kontak balasan (opsional)</label>
                 <input
                   id="buyer-reply-contact"
                   name="replyContact"
+                  disabled={!ready}
                   autoComplete="email"
                   aria-describedby={contactError ? "reply-contact-error" : undefined}
                 />
@@ -231,8 +241,15 @@ function Listing() {
                 <label htmlFor="buyer-message">
                   Pesan <span aria-hidden="true">*</span>
                 </label>
-                <textarea id="buyer-message" name="message" rows={4} maxLength={2000} required />
-                <button className={buttonVariants({ size: "lg" })} type="submit">
+                <textarea
+                  id="buyer-message"
+                  name="message"
+                  rows={4}
+                  maxLength={2000}
+                  required
+                  disabled={!ready}
+                />
+                <button className={buttonVariants({ size: "lg" })} type="submit" disabled={!ready}>
                   Siapkan pesan
                 </button>
               </form>

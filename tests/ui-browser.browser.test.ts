@@ -19,7 +19,7 @@ const listing = {
   price_excludes: "Properti",
   address: "Jalan Mawar, Bandung",
   whatsapp: "628123456701",
-  photos: ["photo"],
+  photos: ["photo", "photo-2"],
   photo: "photo",
   revenue_amount: "20000000",
   revenue_period: "per bulan",
@@ -61,6 +61,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     stdin: {
       contents: `import React from 'react';
           import {createRoot} from 'react-dom/client';
+          import {renderToString} from 'react-dom/server.browser';
           import {Route as shell} from './src/routes/__root.tsx';
           import {Route as home} from './src/routes/index.tsx';
           import {Route as directory} from './src/routes/explore.tsx';
@@ -70,9 +71,14 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           import {Route as signIn} from './src/routes/sign-in.$.tsx';
           import {Route as profile} from './src/routes/profile.tsx';
           import {Route as sell} from './src/routes/sell.tsx';
+          window.fixtureAuth={isLoaded:true,isSignedIn:true,sessionId:'fixture-session'};
           const page=new URLSearchParams(location.search).get('page');
           const route=({home,directory,compare,detail,'detail-no-email':detail,admin,signIn,profile,sell,homeError:{component:home.errorComponent},exploreError:{component:directory.errorComponent},notFound:{component:shell.notFoundComponent}})[page] || directory;
-          createRoot(document).render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));`,
+          window.renderDetail = () => renderToString(React.createElement(detail.component));
+          const root = createRoot(document);
+          const render = () => root.render(React.createElement(shell.shellComponent, null, React.createElement(route.component)));
+          window.setListingId = id => { window.listing = {...window.listing, id}; render(); };
+          render();`,
       resolveDir: process.cwd(),
       loader: "jsx",
     },
@@ -104,7 +110,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
                     export const Link=({to,activeOptions,reloadDocument,...props})=>React.createElement('a',{href:to,...props});
                     import React from 'react';`
                 : args.path.includes("clerk")
-                  ? `import React from 'react'; export const ClerkProvider=({children})=>children; export const UserButton=()=>null;
+                  ? `import React from 'react'; export const ClerkProvider=({children})=>children; export const UserButton=()=>null; export const useAuth=()=>React.useSyncExternalStore((fn)=>{window.addEventListener('fixture-auth',fn);return()=>window.removeEventListener('fixture-auth',fn)},()=>window.fixtureAuth,()=>window.fixtureAuth);
                       export const SignIn=()=>React.createElement('p',null,'Formulir masuk disediakan oleh Clerk.');`
                   : args.path.includes("start")
                     ? "export const createServerFn=()=>({validator(){return this},handler(){return this}});"
@@ -180,7 +186,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       res.statusCode = fixtureUnpublishFails ? 500 : 200;
       if (!fixtureUnpublishFails) fixtureUnpublished = true;
       res.end(fixtureUnpublishFails ? "Failed" : "Unpublished");
-    } else if (req.url === "/api/drafts") {
+    } else if (req.url === "/api/drafts" || req.url === "/api/drafts?scope=seller") {
       res.setHeader("Content-Type", "application/json");
       if (req.method === "POST") {
         const id = req.headers.cookie?.includes("ui-page=admin")
@@ -204,6 +210,7 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
                           ? "Listing ditarik dari publik. Revisi tetap tersimpan dan dapat diedit."
                           : null,
                       publication_version: 1,
+                      submission_token: "fixture-submission-token",
                       owner_user_id: "seller",
                       public_content: {
                         business_name: "Warung Mawar versi publik",
@@ -264,6 +271,11 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     const evaluate = (expression: string) => page.evaluate(expression);
+    let favoriteReads = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/favorites" && request.method() === "GET")
+        favoriteReads++;
+    });
     for (const name of [
       "home",
       "directory",
@@ -291,8 +303,13 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
           { times: 1 },
         );
       }
+      favoriteReads = 0;
       await page.goto(`http://127.0.0.1:${address.port}/?page=${name}`);
       await retry(() => evaluate("!!document.querySelector('main h1')"));
+      if (name === "home" || name === "directory") {
+        await page.getByRole("button", { name: "Hapus Warung Mawar Uji" }).waitFor();
+        assert.equal(favoriteReads, 1, `${name}: favorite collection reads`);
+      }
       if (name === "admin") {
         await retry(() => evaluate("!!document.querySelector('.draft-list button')"));
         await page.getByRole("button", { name: /Warung Mawar Uji/ }).click();
@@ -374,14 +391,29 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         );
       }
       if (name === "profile") {
+        let draftAttempts = 0;
+        await page.route("**/api/drafts?scope=seller", async (route) => {
+          draftAttempts++;
+          if (draftAttempts === 1) await route.fulfill({ status: 500, body: "failure" });
+          else await route.fulfill({ json: { listings: [] } });
+        });
         const seller = page.getByRole("button", { name: "Penjual" });
         await seller.focus();
         await page.keyboard.press("Enter");
         await page.getByRole("heading", { name: "Profil penjual", level: 2 }).waitFor();
+        await expect(
+          page.getByRole("alert").filter({ hasText: "Draf tidak dapat dimuat" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Coba lagi" }).click();
+        await expect(page.getByText("Belum ada draf bisnis.")).toBeVisible();
+        assert.equal(draftAttempts, 2);
+        await page.unroute("**/api/drafts?scope=seller");
+        favoriteReads = 0;
         await page.getByRole("button", { name: "Pembeli" }).click();
         await page.getByRole("heading", { name: "Listing tersimpan", level: 2 }).waitFor();
         await page.getByRole("link", { name: /Warung Mawar Uji/ }).waitFor();
         await page.getByRole("button", { name: "Hapus Warung Mawar Uji" }).waitFor();
+        assert.equal(favoriteReads, 1, "saved listings: favorite collection reads");
         await page.getByRole("button", { name: "Pencarian tersimpan" }).click();
         await page.getByRole("heading", { name: "Pencarian tersimpan", level: 2 }).waitFor();
         await page.getByRole("heading", { name: "Warung Bandung", level: 3 }).waitFor();
@@ -417,12 +449,44 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
         await page.getByRole("link", { name: "Tampilan daftar" }).click();
         await page.locator(".directory-list-view").waitFor();
+        assert.equal(
+          await page
+            .locator(".listing-card")
+            .evaluateAll((cards) =>
+              cards.every((card) =>
+                [...card.children].every(
+                  (child) =>
+                    child.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1,
+                ),
+              ),
+            ),
+          true,
+          "list actions stay inside card",
+        );
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.screenshot({ path: "/tmp/issue25-explore-list-1440.png", fullPage: true });
         await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
       }
       if (name === "detail" || name === "detail-no-email") {
         await page.getByRole("heading", { name: "Tentang usaha ini" }).waitFor();
+        assert.equal(
+          await page.evaluate(() => {
+            const template = document.createElement("template");
+            template.innerHTML = (
+              window as typeof window & { renderDetail: () => string }
+            ).renderDetail();
+            const form = template.content.querySelector<HTMLFormElement>(".detail-enquiry form")!;
+            return (
+              [...form.querySelectorAll("input, textarea, button")].every(
+                (control) => (control as HTMLInputElement).disabled,
+              ) && [...new FormData(form)].length === 0
+            );
+          }),
+          true,
+          "server-rendered enquiry cannot send private fields before hydration",
+        );
+        await page.setViewportSize({ width: 390, height: 900 });
+        await expect(page.getByRole("img", { name: "Foto 2: Warung Mawar Uji" })).toBeVisible();
         assert.equal(await page.getByText("Belum diberikan").count(), 2);
         assert.equal(await page.getByText("Coblong, Bandung").count(), 1);
         assert.equal(await page.getByText("Dikelola pemilik").count(), 1);
@@ -454,6 +518,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         } else {
           assert.equal(await page.getByRole("link", { name: "Buka email" }).count(), 0);
         }
+        await page.getByLabel("Anggaran (opsional)").fill("Rp 300 jt");
+        await expect(page.getByRole("link", { name: "Buka WhatsApp" })).toHaveCount(0);
         await page.getByLabel("Kontak balasan (opsional)").fill("buyer@@example.id");
         await page.getByRole("button", { name: "Siapkan pesan" }).click();
         await page
@@ -464,6 +530,20 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await page.reload();
       }
       if (name === "directory") {
+        assert.equal(
+          await page
+            .locator(".listing-card")
+            .evaluateAll((cards) =>
+              cards.every((card) =>
+                [...card.children].every(
+                  (child) =>
+                    child.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1,
+                ),
+              ),
+            ),
+          true,
+          "grid actions stay inside card",
+        );
         const firstChoice = page.getByRole("checkbox", {
           name: "Bandingkan bisnis ini: Warung Mawar Uji",
         });
@@ -532,6 +612,45 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         assert.deepEqual(comparisonViolations, [], "comparison: accessibility failures");
         await page.getByRole("button", { name: "Kosongkan pilihan", exact: true }).click();
         await expect(page.getByText("Belum ada bisnis untuk dibandingkan.")).toBeVisible();
+        let failing = true;
+        let release!: () => void;
+        const waiting = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route("**/api/comparison?ids=**", async (route) => {
+          if (failing) await route.fulfill({ status: 500, body: "failed" });
+          else {
+            await waiting;
+            await route.fulfill({
+              json: { listings: [{ ...listing, id: "a0000000-0000-4000-8000-000000000001" }] },
+            });
+          }
+        });
+        await page.evaluate(() =>
+          sessionStorage.setItem(
+            "alihusaha.comparison.v1",
+            JSON.stringify(["A0000000-0000-4000-8000-000000000001"]),
+          ),
+        );
+        await page.reload();
+        await expect(
+          page.getByRole("alert").filter({ hasText: "Perbandingan belum" }),
+        ).toBeVisible();
+        failing = false;
+        await page.getByRole("button", { name: "Coba lagi" }).click();
+        await expect(page.getByText("Memeriksa listing pilihan…")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Hapus pilihan tidak tersedia" }),
+        ).toHaveCount(0);
+        release();
+        await expect(
+          page.getByRole("button", { name: "Hapus Warung Mawar Uji dari perbandingan" }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "Hapus Warung Mawar Uji dari perbandingan" })
+          .click();
+        await expect(page.getByText("Belum ada bisnis untuk dibandingkan.")).toBeVisible();
+        await page.unroute("**/api/comparison?ids=**");
         await page.evaluate(() =>
           sessionStorage.setItem(
             "alihusaha.comparison.v1",
@@ -543,6 +662,8 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         await expect(page.getByText("Hapus pilihan tidak tersedia")).toBeVisible();
         await page.getByRole("button", { name: "Hapus pilihan tidak tersedia" }).click();
         await expect(page.getByText("Belum ada bisnis untuk dibandingkan.")).toBeVisible();
+        await page.goto(`http://127.0.0.1:${address.port}/?page=directory`);
+        await page.locator(".listing-card").first().waitFor();
       }
       if (name === "home" || name === "directory") {
         await page.setViewportSize({ width: 390, height: 900 });
@@ -643,6 +764,45 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
         `${name}: skip link target`,
       );
     }
+    let releaseFavorites!: () => void;
+    const waitFavorites = new Promise<void>((resolve) => {
+      releaseFavorites = resolve;
+    });
+    let favoriteRequests = 0;
+    await page.route("**/api/favorites", async (route) => {
+      if (route.request().method() === "POST") return route.fulfill({ status: 401 });
+      favoriteRequests++;
+      if (favoriteRequests > 1) await waitFavorites;
+      await route.fulfill({ json: [listing] });
+    });
+    await page.goto(`http://127.0.0.1:${address.port}/?page=detail`);
+    await expect(page.getByRole("button", { name: "Hapus Warung Mawar Uji" })).toBeVisible();
+    await page.evaluate(() =>
+      (window as typeof window & { setListingId: (id: string) => void }).setListingId(
+        "20000000-0000-4000-8000-000000000002",
+      ),
+    );
+    await expect(page.getByText("Memuat status…")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hapus Warung Mawar Uji" })).toHaveCount(0);
+    releaseFavorites();
+    await expect(page.getByRole("button", { name: "Simpan Warung Mawar Uji" })).toBeVisible();
+    await page.getByRole("button", { name: "Simpan Warung Mawar Uji" }).click();
+    await expect(
+      page.getByRole("link", { name: "Masuk untuk menyimpan Warung Mawar Uji" }),
+    ).toBeVisible();
+    await page.unroute("**/api/favorites");
+    await page.goto(`http://127.0.0.1:${address.port}/?page=profile`);
+    await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toBeVisible();
+    await page.evaluate(() => {
+      (window as typeof window & { fixtureAuth: object }).fixtureAuth = {
+        isLoaded: true,
+        isSignedIn: false,
+        sessionId: null,
+      };
+      window.dispatchEvent(new Event("fixture-auth"));
+    });
+    await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toHaveCount(0);
+    await expect(page.getByText("Sesi berakhir.")).toBeVisible();
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

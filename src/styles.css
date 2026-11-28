@@ -239,7 +239,6 @@
     position: relative;
     z-index: 0;
     display: block;
-    block-size: 100%;
     border-radius: var(--radius-xl);
   }
   .listing-card > a:hover {
@@ -1182,9 +1181,6 @@
   }
   .detail-v5-gallery img {
     aspect-ratio: 4 / 3;
-  }
-  .detail-v5-gallery img:not(:first-child) {
-    display: none;
   }
   .detail-v5-columns {
     grid-template-columns: 1fr;

@@ -14,6 +14,8 @@ function Profile() {
   const [status, setStatus] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [draftError, setDraftError] = useState(false);
+  const [draftRetry, setDraftRetry] = useState(0);
   const [sellerDrafts, setSellerDrafts] = useState<
     | {
         id: string;
@@ -44,23 +46,34 @@ function Profile() {
   }, []);
   useEffect(() => {
     if (active !== "seller") return;
-    void fetch("/api/drafts", { cache: "no-store" })
+    let activeRequest = true;
+    setSellerDrafts(null);
+    setDraftError(false);
+    void fetch("/api/drafts?scope=seller", { cache: "no-store" })
       .then(async (response) => {
-        if (response.ok) {
-          const data = (await response.json()) as {
-            listings: {
-              id: string;
-              business_name: string;
-              published: boolean;
-              review_status: string;
-              review_reason: string | null;
-            }[];
-          };
-          setSellerDrafts(data.listings);
+        if (response.status === 401) {
+          if (activeRequest) setSignedOut(true);
+          return;
         }
+        if (!response.ok) throw new Error();
+        const data = (await response.json()) as {
+          listings: {
+            id: string;
+            business_name: string;
+            published: boolean;
+            review_status: string;
+            review_reason: string | null;
+          }[];
+        };
+        if (activeRequest) setSellerDrafts(data.listings);
       })
-      .catch(() => setSellerDrafts([]));
-  }, [active]);
+      .catch(() => {
+        if (activeRequest) setDraftError(true);
+      });
+    return () => {
+      activeRequest = false;
+    };
+  }, [active, draftRetry]);
   async function switchProfile(next: Mode) {
     setBusy(true);
     setStatus("");
@@ -158,7 +171,14 @@ function Profile() {
               <p>
                 <a href="/sell">Buat atau lanjutkan draf bisnis</a>
               </p>
-              {sellerDrafts === null ? (
+              {draftError ? (
+                <>
+                  <p role="alert">Draf tidak dapat dimuat.</p>
+                  <Button type="button" onClick={() => setDraftRetry((value) => value + 1)}>
+                    Coba lagi
+                  </Button>
+                </>
+              ) : sellerDrafts === null ? (
                 <p>Memuat draf Anda…</p>
               ) : sellerDrafts.length ? (
                 <ul>
