@@ -339,7 +339,11 @@ function Admin() {
       const response = await fetch(`/api/drafts/${draft.id}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, reason: reviewReason }),
+        body: JSON.stringify({
+          action,
+          reason: reviewReason,
+          submissionToken: draft.submission_token,
+        }),
       });
       if (!response.ok) throw new Error();
       setReviewReason("");
@@ -403,6 +407,7 @@ function Admin() {
               onClick={() => {
                 if (dirty && !window.confirm("Buang perubahan yang belum tersimpan?")) return;
                 setDraft({ id: "" });
+                setReviewReason("");
                 setDirty(false);
                 setFormVersion((n) => n + 1);
               }}
@@ -441,6 +446,7 @@ function Admin() {
                     onClick={() => {
                       if (dirty && !window.confirm("Buang perubahan yang belum tersimpan?")) return;
                       setDraft(item);
+                      setReviewReason("");
                       setDirty(false);
                       setFormVersion((n) => n + 1);
                     }}
@@ -679,14 +685,16 @@ function Admin() {
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy || !reviewReason.trim()}
+                    disabled={
+                      busy || refreshFailed || !draft.submission_token || !reviewReason.trim()
+                    }
                     onClick={() => void review("return")}
                   >
                     Kembalikan dengan alasan
                   </Button>
                   <Button
                     type="button"
-                    disabled={busy || dirty || refreshFailed}
+                    disabled={busy || dirty || refreshFailed || !draft.submission_token}
                     onClick={() => void review("approve")}
                   >
                     Setujui dan terbitkan

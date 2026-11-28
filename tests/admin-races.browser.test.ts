@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createServer } from "node:http";
@@ -55,7 +55,7 @@ test("admin keeps edits and reports photo and refresh failures correctly", async
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    const mock = `window.confirm=()=>true; window.calls=[]; window.listings=[{id:'a',business_name:'A',published:false},{id:'b',business_name:'B',published:false}]; window.photoError=null; window.uploadCount=0; window.photos=[{id:'photo'},{id:'other'}]; window.failRefresh=false; window.fetch=async (url,opts={})=>{ calls.push([url,opts.method]); if(url==='/api/drafts' && opts.method==='POST') return await new Promise(r=>window.finishSave=()=>r(new Response(JSON.stringify({id:'a'})))); if(url==='/api/drafts') return failRefresh ? new Response('',{status:500}) : Response.json({listings,categories:[],cities:[]}); if(url.startsWith('/api/photos?')) { const snapshot=photos.slice(); if(window.delayPhotos) { window.delayPhotos=false; return await new Promise(r=>window.finishPhotos=()=>r(Response.json(snapshot))); } return Response.json(snapshot); } if(url==='/api/photos' && opts.method==='POST') { if(window.failUpload) return new Response(null,{status:500}); photos.push({id:'uploaded'+(++window.uploadCount)}); return new Response(null,{status:204}); } if(url==='/api/photos/photo') { if(photoError?.status===404 || !photoError) photos=photos.filter(p=>p.id!=='photo'); return photoError ? new Response(JSON.stringify(photoError.body),{status:photoError.status}) : new Response(null,{status:204}); } if(url.endsWith('/publish')) { listings[0].published=true; return new Response(null,{status:204}); } return new Response(null,{status:204}); };`;
+    const mock = `window.confirm=()=>true; window.calls=[]; window.listings=[{id:'a',business_name:'A',published:false,submission_token:'token-a'},{id:'b',business_name:'B',published:false,submission_token:'token-b'}]; window.photoError=null; window.uploadCount=0; window.photos=[{id:'photo'},{id:'other'}]; window.failRefresh=false; window.fetch=async (url,opts={})=>{ calls.push([url,opts.method]); if(url==='/api/drafts' && opts.method==='POST') return await new Promise(r=>window.finishSave=()=>r(new Response(JSON.stringify({id:'a'})))); if(url==='/api/drafts') return failRefresh ? new Response('',{status:500}) : Response.json({listings,categories:[],cities:[]}); if(url.startsWith('/api/photos?')) { const snapshot=photos.slice(); if(window.delayPhotos) { window.delayPhotos=false; return await new Promise(r=>window.finishPhotos=()=>r(Response.json(snapshot))); } return Response.json(snapshot); } if(url==='/api/photos' && opts.method==='POST') { if(window.failUpload) return new Response(null,{status:500}); photos.push({id:'uploaded'+(++window.uploadCount)}); return new Response(null,{status:204}); } if(url==='/api/photos/photo') { if(photoError?.status===404 || !photoError) photos=photos.filter(p=>p.id!=='photo'); return photoError ? new Response(JSON.stringify(photoError.body),{status:photoError.status}) : new Response(null,{status:204}); } if(url.endsWith('/publish')) { listings[0].published=true; return new Response(null,{status:204}); } if(url.endsWith('/review')) { window.reviewBody=JSON.parse(opts.body); return new Response(null,{status:204}); } return new Response(null,{status:204}); };`;
     await page.addInitScript({ content: mock });
     const address = server.address();
     assert.ok(address && typeof address !== "string");
@@ -114,6 +114,39 @@ test("admin keeps edits and reports photo and refresh failures correctly", async
       published: true,
       disabled: false,
       validation: false,
+    });
+    await page.evaluate(() => {
+      (window as any).failRefresh = false;
+      (window as any).finishSave = null;
+      (window as any).listings = [
+        {
+          id: "a",
+          business_name: "A",
+          published: false,
+          review_status: "pending",
+          submission_token: "token-a",
+        },
+        {
+          id: "b",
+          business_name: "B",
+          published: false,
+          review_status: "pending",
+          submission_token: "token-b",
+        },
+      ];
+    });
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    await page.waitForFunction(() => Boolean((window as any).finishSave));
+    await page.evaluate(() => (window as any).finishSave());
+    await page.getByRole("button", { name: "A (pribadi)" }).click();
+    await page.locator("#return-reason").fill("Reason for A");
+    await page.getByRole("button", { name: "B (pribadi)" }).click();
+    await expect(page.locator("#return-reason")).toHaveValue("");
+    await page.getByRole("button", { name: "Setujui dan terbitkan" }).click();
+    assert.deepEqual(await page.evaluate(() => (window as any).reviewBody), {
+      action: "approve",
+      reason: "",
+      submissionToken: "token-b",
     });
   } finally {
     await new Promise<void>((resolve, reject) =>

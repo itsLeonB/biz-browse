@@ -69,15 +69,19 @@ function Sell() {
   const [draft, setDraft] = useState<Draft>(makeBlankDraft);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState("Memuat draf…");
   const [photos, setPhotos] = useState<{ id: string }[]>([]);
   const stepContent = useRef<HTMLFormElement>(null);
   const priorStep = useRef(step);
+  const editVersion = useRef(0);
+  const selectedId = useRef("");
+  const photoVersion = useRef(0);
   useEffect(() => {
     void (async () => {
       try {
-        const response = await fetch("/api/drafts", { cache: "no-store" });
+        const response = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
         if (response.status === 401 || response.status === 403) {
           setMessage("Masuk untuk menyimpan draf.");
           return;
@@ -88,6 +92,7 @@ function Sell() {
         const selected = new URLSearchParams(location.search).get("listing");
         const saved = next.listings.find((item) => item.id === selected) ?? next.listings[0];
         if (saved) {
+          selectedId.current = String(saved.id);
           setDraft(restoreDraft(saved));
           await loadPhotos(String(saved.id));
         }
@@ -103,9 +108,11 @@ function Sell() {
     stepContent.current?.querySelector<HTMLElement>("legend, h2")?.focus();
   }, [step]);
   async function loadPhotos(id: string) {
+    const version = ++photoVersion.current;
     const response = await fetch(`/api/photos?listing=${encodeURIComponent(id)}`);
     if (!response.ok) throw new Error();
-    setPhotos((await response.json()) as { id: string }[]);
+    const next = (await response.json()) as { id: string }[];
+    if (version === photoVersion.current && selectedId.current === id) setPhotos(next);
   }
   function value(name: string) {
     return String(draft[name] ?? "");
@@ -115,6 +122,8 @@ function Sell() {
     if (busy) return;
     setBusy(true);
     setMessage("Menyimpan draf…");
+    const id = value("id");
+    const version = editVersion.current;
     try {
       const response = await fetch("/api/drafts", {
         method: "POST",
@@ -127,6 +136,8 @@ function Sell() {
       }
       if (!response.ok) throw new Error();
       const saved = (await response.json()) as { id: string };
+      if (selectedId.current !== id) return;
+      selectedId.current = saved.id;
       setDraft((current) => ({
         ...current,
         id: saved.id,
@@ -134,8 +145,8 @@ function Sell() {
           ? { review_status: "pending", review_reason: null }
           : {}),
       }));
-      setDirty(false);
-      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      setDirty(editVersion.current !== version);
+      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
       if (refreshed.ok) setData((await refreshed.json()) as Data);
       setMessage("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin.");
     } catch {
@@ -147,7 +158,10 @@ function Sell() {
   async function submit() {
     if (busy || !data) return;
     setBusy(true);
+    setSubmitting(true);
     setMessage("Mengirim pengajuan untuk ditinjau…");
+    const selected = value("id");
+    const version = editVersion.current;
     try {
       const saved = await fetch("/api/drafts", {
         method: "POST",
@@ -163,6 +177,13 @@ function Sell() {
             : "Draf tidak dapat disimpan. Perubahan tetap ada; coba lagi.",
         );
       const { id } = (await saved.json()) as { id: string };
+      if (selectedId.current !== selected) return;
+      selectedId.current = id;
+      setDraft((current) => ({ ...current, id }));
+      if (editVersion.current !== version) {
+        setMessage("Perubahan terbaru belum tersimpan. Simpan dan kirim lagi.");
+        return;
+      }
       const response = await fetch(`/api/drafts/${id}/submit`, { method: "POST" });
       if (response.status === 400)
         throw new Error(
@@ -174,10 +195,11 @@ function Sell() {
         throw new Error(
           "Status pengajuan berubah. Muat ulang halaman untuk melihat status terbaru.",
         );
+      if (selectedId.current !== id) return;
       setDraft((current) => ({ ...current, id, review_status: "pending", review_reason: null }));
-      setDirty(false);
+      setDirty(editVersion.current !== version);
       setMessage("Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.");
-      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
       if (refreshed.ok) setData((await refreshed.json()) as Data);
     } catch (error) {
       setMessage(
@@ -186,6 +208,7 @@ function Sell() {
           : "Pengajuan tidak terkirim. Perubahan tetap ada; coba lagi.",
       );
     } finally {
+      setSubmitting(false);
       setBusy(false);
     }
   }
@@ -209,7 +232,7 @@ function Sell() {
             : current.review_reason,
       }));
       setMessage("Listing tidak lagi publik. Revisi tersimpan dan dapat diedit.");
-      const refreshed = await fetch("/api/drafts", { cache: "no-store" });
+      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
       if (refreshed.ok) setData((await refreshed.json()) as Data);
     } catch (error) {
       setMessage(
@@ -320,10 +343,13 @@ function Sell() {
           <select
             className="w-full"
             aria-label="Pilih draf tersimpan"
+            disabled={busy}
             value={value("id")}
             onChange={(event) => {
               if (dirty && !window.confirm("Buang perubahan yang belum tersimpan?")) return;
               const saved = data.listings.find((item) => item.id === event.target.value);
+              selectedId.current = saved ? String(saved.id) : "";
+              ++photoVersion.current;
               setDraft(saved ? restoreDraft(saved) : makeBlankDraft());
               setPhotos([]);
               if (saved)
@@ -334,6 +360,9 @@ function Sell() {
             }}
           >
             <option value="">Draf baru</option>
+            {value("id") && !data.listings.some((item) => item.id === value("id")) && (
+              <option value={value("id")}>{value("business_name") || "Draf tersimpan"}</option>
+            )}
             {data.listings.map((item) => (
               <option key={String(item.id)} value={String(item.id)}>
                 {String(item.business_name || "Draf tanpa judul")} —{" "}
@@ -363,12 +392,19 @@ function Sell() {
       <form
         ref={stepContent}
         onSubmit={save}
-        onInput={() => setDirty(true)}
+        onInput={() => {
+          editVersion.current++;
+          setDirty(true);
+        }}
         className="editor mt-6"
       >
         {step === 0 && (
           <fieldset
-            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+            disabled={
+              loading ||
+              submitting ||
+              (draft.review_status === "pending" && draft.published !== true)
+            }
           >
             <legend tabIndex={-1}>Informasi akuisisi</legend>
             {fields.slice(0, 5).map(([name, label]) => (
@@ -407,7 +443,11 @@ function Sell() {
         )}
         {step === 1 && (
           <fieldset
-            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+            disabled={
+              loading ||
+              submitting ||
+              (draft.review_status === "pending" && draft.published !== true)
+            }
           >
             <legend tabIndex={-1}>Lokasi, harga, dan rincian</legend>
             {fields.slice(5, 14).map(([name, label]) => (
@@ -450,7 +490,11 @@ function Sell() {
         )}
         {step === 2 && (
           <fieldset
-            disabled={loading || (draft.review_status === "pending" && draft.published !== true)}
+            disabled={
+              loading ||
+              submitting ||
+              (draft.review_status === "pending" && draft.published !== true)
+            }
           >
             <legend tabIndex={-1}>Kontak dan foto</legend>
             {fields.slice(14).map(([name, label]) => (
@@ -492,12 +536,28 @@ function Sell() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={busy}
                     onClick={async () => {
-                      const response = await fetch(`/api/photos/${photo.id}`, { method: "DELETE" });
-                      if (response.ok) {
-                        await loadPhotos(value("id"));
-                        setMessage("Foto dihapus.");
-                      } else setMessage("Foto tidak dapat dihapus. Coba lagi.");
+                      const id = value("id");
+                      setBusy(true);
+                      try {
+                        const response = await fetch(`/api/photos/${photo.id}`, {
+                          method: "DELETE",
+                        });
+                        if (!response.ok) throw new Error();
+                        ++photoVersion.current;
+                        setPhotos((current) => current.filter((item) => item.id !== photo.id));
+                        try {
+                          await loadPhotos(id);
+                          setMessage("Foto dihapus.");
+                        } catch {
+                          setMessage("Foto dihapus, tetapi daftar foto tidak dapat dimuat ulang.");
+                        }
+                      } catch {
+                        setMessage("Foto tidak dapat dihapus. Coba lagi.");
+                      } finally {
+                        setBusy(false);
+                      }
                     }}
                   >
                     Hapus foto
@@ -627,7 +687,12 @@ function Sell() {
               Lanjut
             </Button>
           )}
-          <Button type="submit" disabled={busy || loading || draft.review_status === "pending"}>
+          <Button
+            type="submit"
+            disabled={
+              busy || loading || (draft.review_status === "pending" && draft.published !== true)
+            }
+          >
             {busy ? "Menyimpan…" : "Simpan draf"}
           </Button>
           {step === 3 &&
