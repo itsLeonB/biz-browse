@@ -9,7 +9,13 @@
   "r2_buckets": [
     {
       "binding": "PHOTOS",
-      "bucket_name": "biz-browse-local-only"
+      "bucket_name": "biz-browse-local-only",
+      "local_dev": {
+        "experimental_s3_credentials": {
+          "accessKeyId": "local-photo-access",
+          "secretAccessKey": "local-photo-secret"
+        }
+      }
     }
   ],
   "observability": {

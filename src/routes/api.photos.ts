@@ -1,12 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { auth } from "@clerk/tanstack-react-start/server";
-import { Image } from "imagescript";
 import { isAdmin } from "../server/auth.server";
-import { listPhotos, uploadPhoto } from "../server/photos.server";
+import { completePhoto, listPhotos, preparePhoto } from "../server/photos.server";
 
-const maxBytes = 5 * 1024 * 1024;
 const uuid = z.uuid();
+const body = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("prepare"),
+    listingId: uuid,
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    size: z
+      .number()
+      .int()
+      .min(32)
+      .max(5 * 1024 * 1024),
+  }),
+  z.object({ action: z.literal("complete"), listingId: uuid, uploadId: z.string().max(4096) }),
+]);
 
 export const Route = createFileRoute("/api/photos")({
   server: {
@@ -31,61 +42,53 @@ export const Route = createFileRoute("/api/photos")({
       POST: async ({ request }) => {
         const admin = await isAdmin();
         const { isAuthenticated, userId } = await auth();
-        if (!admin && (!isAuthenticated || !userId))
-          return new Response("Forbidden", { status: 403 });
+        if (!isAuthenticated || !userId) return new Response("Forbidden", { status: 403 });
         if (request.headers.get("origin") !== new URL(request.url).origin)
           return new Response("Forbidden", { status: 403 });
-        const listing = uuid.safeParse(request.headers.get("x-listing-id"));
-        const type = request.headers.get("content-type");
         if (
-          !listing.success ||
-          !["image/jpeg", "image/png", "image/webp"].includes(type ?? "") ||
+          request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+            "application/json" ||
           !request.body
         )
-          return new Response("Invalid photo", { status: 400 });
+          return new Response("Invalid request", { status: 400 });
         const reader = request.body.getReader();
-        const parts: Uint8Array[] = [];
-        let size = 0;
+        const decoder = new TextDecoder();
+        let text = "";
+        let length = 0;
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          size += value.length;
-          if (size > maxBytes) {
+          length += value.length;
+          if (length > 8192) {
             await reader.cancel();
-            return new Response("Photo too large", { status: 413 });
+            return new Response("Invalid request", { status: 400 });
           }
-          parts.push(value);
+          text += decoder.decode(value, { stream: true });
         }
-        const bytes = new Uint8Array(size);
-        let offset = 0;
-        for (const part of parts) {
-          bytes.set(part, offset);
-          offset += part.length;
-        }
-        const valid =
-          type === "image/jpeg"
-            ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
-            : type === "image/png"
-              ? [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v)
-              : size >= 12 &&
-                String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-                String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-        if (!valid) return new Response("Invalid photo", { status: 400 });
+        let data: unknown;
         try {
-          await Image.decode(bytes, {
-            maxPixels: 4_000_000,
-            applyOrientation: false,
-            applyColorProfile: false,
-            gainMap: false,
-            threads: 1,
-          });
+          data = JSON.parse(text + decoder.decode());
         } catch {
-          return new Response("Invalid photo", { status: 400 });
+          return new Response("Invalid request", { status: 400 });
         }
-        const id = await uploadPhoto(listing.data, bytes, type!, userId ?? undefined, admin);
-        return id
-          ? Response.json({ id }, { headers: { "Cache-Control": "no-store" } })
-          : new Response("Not found", { status: 404 });
+        const parsed = body.safeParse(data);
+        if (!parsed.success) return new Response("Invalid request", { status: 400 });
+        const input = parsed.data;
+        const result =
+          input.action === "prepare"
+            ? await preparePhoto(
+                input.listingId,
+                input.contentType,
+                input.size,
+                userId,
+                admin,
+                request.url,
+              )
+            : await completePhoto(input.listingId, input.uploadId, userId, admin, request.url);
+        if (!result) return new Response("Invalid photo", { status: 400 });
+        return Response.json(typeof result === "string" ? { id: result } : result, {
+          headers: { "Cache-Control": "no-store" },
+        });
       },
     },
   },

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import postgres from "postgres";
+import { photoStorage, signUploadToken, verifyUploadToken } from "./photo-upload.server";
 
 function db() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
@@ -40,56 +41,166 @@ export async function listPhotos(
   }
 }
 
-export async function uploadPhoto(
+type Upload = {
+  listingId: string;
+  userId: string;
+  key: string;
+  type: string;
+  size: number;
+  state: string;
+  expires: number;
+};
+
+async function editableState(
+  tx: postgres.TransactionSql,
   listingId: string,
-  bytes: Uint8Array,
-  contentType: string,
-  userId?: string,
-  admin = false,
+  userId: string,
+  admin: boolean,
 ) {
+  const rows =
+    await tx`SELECT owner_user_id, published, review_status, publication_version::text, updated_at::text FROM listings WHERE id = ${listingId} FOR UPDATE`;
+  const listing = rows[0];
+  if (
+    !listing ||
+    (!admin && listing.owner_user_id !== userId) ||
+    listing.review_status === "pending"
+  )
+    return null;
+  const revisions =
+    await tx`SELECT status, updated_at::text FROM listing_revisions WHERE listing_id = ${listingId} FOR UPDATE`;
+  if (revisions.length && listing.owner_user_id !== userId) return null;
+  if (
+    !revisions.length &&
+    listing.owner_user_id &&
+    !listing.published &&
+    listing.review_status === "published"
+  )
+    return null;
+  if (!revisions.length && listing.published && !(admin && !listing.owner_user_id)) return null;
+  return { state: JSON.stringify([listing, revisions[0] ?? null]), revision: revisions.length > 0 };
+}
+
+export async function preparePhoto(
+  listingId: string,
+  type: string,
+  size: number,
+  userId: string,
+  admin: boolean,
+  requestUrl: string,
+) {
+  const storage = photoStorage(requestUrl);
   const sql = db();
-  const key = crypto.randomUUID();
   try {
-    await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
-    try {
-      const rows = await sql.begin(async (tx) => {
-        const current = admin
-          ? await tx`SELECT id, owner_user_id, published, review_status FROM listings WHERE id = ${listingId} FOR UPDATE`
-          : await tx`SELECT id, owner_user_id, published, review_status FROM listings WHERE id = ${listingId} AND owner_user_id = ${userId ?? ""} FOR UPDATE`;
-        if (!current.length || current[0].review_status === "pending") return [];
-        const revision =
-          await tx`SELECT status FROM listing_revisions WHERE listing_id = ${listingId} FOR UPDATE`;
-        if (revision.length) {
-          if (current[0].owner_user_id !== userId) return [];
-          const inserted =
-            await tx`INSERT INTO listing_revision_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
-          await tx`UPDATE listing_revisions SET updated_at = now() WHERE listing_id = ${listingId}`;
-          return inserted;
-        }
-        if (
-          current[0].owner_user_id &&
-          !current[0].published &&
-          current[0].review_status === "published"
-        )
-          return [];
-        if (current[0].published) {
-          if (admin && !current[0].owner_user_id)
-            return tx`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
-          return [];
-        }
-        return tx`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, ${contentType}) RETURNING id`;
-      });
-      if (!rows.length) {
-        await env.PHOTOS.delete(key);
-        return null;
-      }
-      return rows[0].id;
-    } catch (error) {
-      await env.PHOTOS.delete(key);
-      throw error;
-    }
+    const current = await sql.begin((tx) => editableState(tx, listingId, userId, admin));
+    if (!current) return null;
+    const upload: Upload = {
+      listingId,
+      userId,
+      type,
+      size,
+      state: current.state,
+      key: `staging/${crypto.randomUUID()}`,
+      expires: Date.now() + 5 * 60_000,
+    };
+    const payload = btoa(JSON.stringify(upload));
+    const uploadId = `${payload}.${await signUploadToken(payload, storage.secretAccessKey)}`;
+    const url = new URL(storage.objectUrl(upload.key));
+    url.searchParams.set("X-Amz-Expires", "300");
+    const signed = await storage.client.sign(url, {
+      method: "PUT",
+      headers: { "Content-Type": type, "Content-Length": String(size) },
+      aws: { signQuery: true, allHeaders: true },
+    });
+    return { uploadId, url: signed.url };
   } finally {
     await sql.end();
+  }
+}
+
+export async function completePhoto(
+  listingId: string,
+  uploadId: string,
+  userId: string,
+  admin: boolean,
+  requestUrl: string,
+) {
+  const storage = photoStorage(requestUrl);
+  const [payload, signature, extra] = uploadId.split(".");
+  if (
+    !payload ||
+    !signature ||
+    extra ||
+    !(await verifyUploadToken(payload, signature, storage.secretAccessKey))
+  )
+    return null;
+  let upload: Upload;
+  try {
+    upload = JSON.parse(atob(payload));
+  } catch {
+    return null;
+  }
+  if (
+    upload.listingId !== listingId ||
+    upload.userId !== userId ||
+    upload.expires < Date.now() ||
+    !/^staging\/[0-9a-f-]{36}$/.test(upload.key)
+  )
+    return null;
+  const sql = db();
+  const finalKey = crypto.randomUUID();
+  let committed = false;
+  try {
+    const id = await sql.begin(async (tx) => {
+      const current = await editableState(tx, listingId, userId, admin);
+      if (!current || current.state !== upload.state) return null;
+      const object = await env.PHOTOS.get(upload.key, { range: { offset: 0, length: 32 } });
+      if (
+        !object ||
+        object.size !== upload.size ||
+        object.size > 5 * 1024 * 1024 ||
+        object.size < 32 ||
+        object.httpMetadata?.contentType !== upload.type
+      )
+        return null;
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      // shortcut: headers do not prove image integrity, add decoding if full verification is required.
+      const valid =
+        upload.type === "image/jpeg"
+          ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+          : upload.type === "image/png"
+            ? [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v)
+            : upload.type === "image/webp" &&
+              String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+              String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      if (!valid) return null;
+      const response = await storage.client.fetch(storage.objectUrl(finalKey), {
+        method: "PUT",
+        headers: {
+          "x-amz-copy-source": `/${storage.bucket}/${upload.key}`,
+          "x-amz-copy-source-if-match": object.httpEtag,
+        },
+      });
+      if (!response.ok) return null;
+      const final = await env.PHOTOS.head(finalKey);
+      if (!final || final.httpEtag !== object.httpEtag || final.size !== upload.size)
+        throw new Error("Photo copy failed");
+      const rows = current.revision
+        ? await tx`INSERT INTO listing_revision_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${finalKey}, ${upload.type}) RETURNING id`
+        : await tx`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${finalKey}, ${upload.type}) RETURNING id`;
+      if (current.revision)
+        await tx`UPDATE listing_revisions SET updated_at = clock_timestamp() WHERE listing_id = ${listingId}`;
+      await tx`UPDATE listings SET updated_at = clock_timestamp() WHERE id = ${listingId}`;
+      return rows[0].id as string;
+    });
+    committed = id !== null;
+    return id;
+  } finally {
+    try {
+      if (!committed) await env.PHOTOS.delete(finalKey);
+      await env.PHOTOS.delete(upload.key);
+    } finally {
+      await sql.end();
+    }
   }
 }
 
