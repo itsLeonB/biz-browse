@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { z } from "zod";
 
 function db() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
@@ -37,6 +38,35 @@ export function hasRequiredContent(listing: {
   );
 }
 
+export function isCompleteSellerDraft(listing: Record<string, unknown>, hasPhoto: boolean) {
+  const hasText = (value: unknown) => typeof value === "string" && Boolean(value.trim());
+  const amountIsValid = (value: unknown) =>
+    value === null || (typeof value === "string" && /^\d{1,18}$/.test(value));
+  return Boolean(
+    hasText(listing.business_name) &&
+    hasText(listing.description) &&
+    hasText(listing.operating_model) &&
+    hasText(listing.business_scale) &&
+    hasText(listing.district) &&
+    hasText(listing.price_includes) &&
+    listing.category_id &&
+    listing.city_id &&
+    /^[1-9]\d{7,17}$/.test(String(listing.asking_price ?? "")) &&
+    /^[1-9]\d{7,14}$/.test(String(listing.whatsapp ?? "")) &&
+    hasPhoto &&
+    amountIsValid(listing.monthly_revenue_amount) &&
+    amountIsValid(listing.monthly_net_profit_amount) &&
+    amountIsValid(listing.revenue_amount) &&
+    amountIsValid(listing.profit_amount) &&
+    (listing.revenue_amount === null ||
+      (hasText(listing.revenue_period) && hasText(listing.revenue_meaning))) &&
+    (listing.profit_amount === null ||
+      (hasText(listing.profit_period) && hasText(listing.profit_meaning))) &&
+    (!(listing.public_email_approved ?? listing.public_email_approved_at !== null) ||
+      z.string().email().max(254).safeParse(listing.public_email).success),
+  );
+}
+
 export async function publish(id: string) {
   const sql = db();
   try {
@@ -53,6 +83,8 @@ export async function publish(id: string) {
           revision.length
         )
           return 409;
+        const photos = await tx`SELECT id FROM listing_photos WHERE listing_id = ${id} LIMIT 1`;
+        if (!isCompleteSellerDraft(listing, photos.length > 0)) return 400;
         await tx`UPDATE listings SET published = true, publication_version = publication_version + 1, updated_at = now() WHERE id = ${id}`;
         return 200;
       }

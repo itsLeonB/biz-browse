@@ -301,6 +301,18 @@ test(
       );
       assert.equal(await publish(listingId), 200);
       assert.equal((await getPublicListing(listingId))?.business_name, "Revisi setelah ditarik");
+      assert.equal(await unpublish(listingId, "revision-owner"), true);
+      for (const field of ["asking_price", "description", "whatsapp"]) {
+        const edited = await saveDraft(
+          draftSchema.parse({ ...values, id: listingId, [field]: "" }),
+        );
+        assert.equal(edited.status, 200);
+        assert.equal(await publish(listingId), 400, field);
+        assert.equal(await getPublicListing(listingId), null);
+      }
+      assert.equal((await saveDraft(draftSchema.parse({ ...values, id: listingId }))).status, 200);
+      await sql`DELETE FROM listing_photos WHERE listing_id = ${listingId}`;
+      assert.equal(await publish(listingId), 400, "a withdrawn seller listing still needs a photo");
     } finally {
       if (listingId) {
         await sql`DELETE FROM listing_photos WHERE listing_id = ${listingId}`;
