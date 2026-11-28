@@ -4,6 +4,8 @@ The browser uploads photos to private R2 storage with a five-minute presigned S3
 
 Completion checks the current listing state, stored size, content type, and file header. It copies the temporary object to a new final key only if its ETag still matches. Only then does it store photo metadata. Reusing an upload URL cannot change a final photo.
 
+If the database cannot confirm an uncertain commit, completion keeps the final object to protect any committed photo. This can leave an unreferenced object that needs manual cleanup; do not expire final keys automatically.
+
 JPEG, PNG, and WebP files can be up to 5 MiB. There is no megapixel cap or full image decoding. Header checks do not prove that a file renders correctly. This is the chosen quick-check policy for Workers Free.
 
 ## Live setup

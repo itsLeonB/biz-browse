@@ -149,6 +149,7 @@ export async function completePhoto(
   const sql = db();
   const finalKey = crypto.randomUUID();
   let committed = false;
+  let commitUncertain = false;
   try {
     const id = await sql.begin(async (tx) => {
       const current = await editableState(tx, listingId, userId, admin);
@@ -192,13 +193,34 @@ export async function completePhoto(
       if (current.revision)
         await tx`UPDATE listing_revisions SET updated_at = clock_timestamp() WHERE listing_id = ${listingId}`;
       await tx`UPDATE listings SET updated_at = clock_timestamp() WHERE id = ${listingId}`;
+      commitUncertain = true;
       return rows[0].id as string;
     });
+    commitUncertain = false;
     committed = id !== null;
     return id;
   } finally {
     try {
-      if (!committed) {
+      if (commitUncertain) {
+        try {
+          const check = db();
+          try {
+            committed = await check.begin(async (tx) => {
+              // The listing lock waits for the original transaction to settle.
+              await tx`SELECT id FROM listings WHERE id = ${listingId} FOR UPDATE`;
+              const rows =
+                await tx`SELECT 1 FROM listing_photos WHERE object_key = ${finalKey} UNION ALL SELECT 1 FROM listing_revision_photos WHERE object_key = ${finalKey}`;
+              return rows.length > 0;
+            });
+            commitUncertain = false;
+          } finally {
+            await check.end();
+          }
+        } catch (error) {
+          console.error("Photo commit reconciliation failed; retaining object", error);
+        }
+      }
+      if (!committed && !commitUncertain) {
         try {
           await env.PHOTOS.delete(finalKey);
         } catch {

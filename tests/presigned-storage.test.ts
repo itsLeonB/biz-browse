@@ -78,6 +78,26 @@ test(
         },
       });
       globalThis.testPhotoBucket = proxy as unknown as typeof globalThis.testPhotoBucket;
+      let failAfterCommit = false;
+      vi.doMock("postgres", () => ({
+        default: (...args: Parameters<typeof postgres>) => {
+          const client = postgres(...args);
+          return new Proxy(client, {
+            get(target, prop, receiver) {
+              if (prop === "begin")
+                return async (...beginArgs: Parameters<typeof client.begin>) => {
+                  const result = await client.begin(...beginArgs);
+                  if (failAfterCommit) {
+                    failAfterCommit = false;
+                    throw new Error("synthetic lost commit response");
+                  }
+                  return result;
+                };
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+        },
+      }));
       vi.resetModules();
       const photos = await import("../src/server/photos.server");
       const [listing] =
@@ -149,6 +169,20 @@ test(
       assert.ok(cleanupId, "stage cleanup failure must not turn a committed upload into failure");
       failStageDelete = false;
       assert.equal((await photos.listPhotos(listingId, "upload-owner", true))?.length, 2);
+      const uncertain = await prepare();
+      assert.ok(uncertain);
+      assert.equal((await put(uncertain.url)).status, 200);
+      failAfterCommit = true;
+      await assert.rejects(complete(uncertain.uploadId), /synthetic lost commit response/);
+      const committedRows =
+        await sql`SELECT id FROM listing_revision_photos WHERE listing_id = ${listingId} AND id NOT IN (${id}, ${cleanupId})`;
+      assert.equal(committedRows.length, 1);
+      const committedPhoto = await photos.readPhoto(committedRows[0].id, true, "upload-owner");
+      assert.ok(committedPhoto, "a committed photo must survive a lost commit response");
+      assert.deepEqual(
+        Buffer.from(await new Response(committedPhoto.body as BodyInit).arrayBuffer()),
+        png,
+      );
       const failed = await prepare();
       assert.ok(failed);
       assert.equal((await put(failed.url)).status, 200);
@@ -173,6 +207,7 @@ test(
       }
       await sql.end();
       delete globalThis.testPhotoBucket;
+      vi.doUnmock("postgres");
       await mf.dispose();
     }
   },
