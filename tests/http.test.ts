@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { httpAuthHeaders } from "./clerk-http-support";
 import { png } from "./image-fixtures";
+import { uploadPhotoHttp } from "./photo-http-support";
 
 const base = process.env.TEST_BASE_URL;
 assert.ok(base, "Set TEST_BASE_URL to the isolated test app; see README.md");
@@ -285,16 +286,7 @@ test(
         headers: { ...(await httpAuthHeaders(admin1)), Origin: new URL(base).origin },
       });
     assert.equal((await publish()).status, 400); // no photo
-    response = await fetch(`${base}/api/photos`, {
-      method: "POST",
-      headers: {
-        ...(await httpAuthHeaders(admin1)),
-        Origin: new URL(base).origin,
-        "Content-Type": "image/png",
-        "X-Listing-Id": id,
-      },
-      body: png,
-    });
+    response = await uploadPhotoHttp(base, await httpAuthHeaders(admin1), id, png);
     assert.equal(response.status, 200);
     const photo = ((await response.json()) as { id: string }).id;
     assert.notEqual((await fetch(`${base}/api/photos/${photo}`)).status, 200);
@@ -366,16 +358,7 @@ test(
     assert.equal(response.status, 409);
     assert.deepEqual(await response.json(), { code: "LAST_PUBLISHED_PHOTO" });
     assert.equal((await fetch(`${base}/api/photos/${photo}`)).status, 200);
-    response = await fetch(`${base}/api/photos`, {
-      method: "POST",
-      headers: {
-        ...(await httpAuthHeaders(admin2)),
-        Origin: new URL(base).origin,
-        "Content-Type": "image/png",
-        "X-Listing-Id": id,
-      },
-      body: png,
-    });
+    response = await uploadPhotoHttp(base, await httpAuthHeaders(admin2), id, png);
     assert.equal(response.status, 200);
     const addedPhoto = ((await response.json()) as { id: string }).id;
     assert.equal((await fetch(`${base}/api/photos/${addedPhoto}`)).status, 200);
@@ -436,16 +419,7 @@ test(
     ).listings.find((item) => item.id === financialId);
     assert.ok(financialDraft?.public_email_approved_at);
     assert.notEqual(financialDraft.public_email_approved_at, "2000-01-01T00:00:00.000Z");
-    response = await fetch(`${base}/api/photos`, {
-      method: "POST",
-      headers: {
-        ...(await httpAuthHeaders(admin2)),
-        Origin: new URL(base).origin,
-        "Content-Type": "image/png",
-        "X-Listing-Id": financialId,
-      },
-      body: png,
-    });
+    response = await uploadPhotoHttp(base, await httpAuthHeaders(admin2), financialId, png);
     assert.equal(response.status, 200);
     assert.equal(
       (

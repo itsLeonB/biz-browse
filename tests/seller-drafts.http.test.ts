@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { httpAuthHeaders } from "./clerk-http-support";
 import { png } from "./image-fixtures";
+import { uploadPhotoHttp } from "./photo-http-support";
 
 const base = process.env.TEST_BASE_URL;
 assert.ok(base, "Set TEST_BASE_URL to the isolated test app; see README.md");
@@ -85,13 +86,8 @@ test(
       (await save(second, { ...draft, id, business_name: "Diambil penjual lain" })).status,
       404,
     );
-    const upload = (headers: Record<string, string>) =>
-      fetch(`${base}/api/photos`, {
-        method: "POST",
-        headers: { ...headers, Origin: origin, "Content-Type": "image/png", "X-Listing-Id": id },
-        body: png,
-      });
-    assert.equal((await upload(second)).status, 404);
+    const upload = (headers: Record<string, string>) => uploadPhotoHttp(base!, headers, id, png);
+    assert.equal((await upload(second)).status, 400);
     const uploaded = await upload(first);
     assert.equal(uploaded.status, 200);
     const { id: photoId } = (await uploaded.json()) as { id: string };

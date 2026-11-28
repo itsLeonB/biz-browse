@@ -14,12 +14,28 @@ declare global {
 
 const database = process.env.TEST_DATABASE_URL;
 
+async function insertPhoto(
+  sql: postgres.Sql,
+  listingId: string,
+  objects: Map<string, Uint8Array>,
+  bytes: Uint8Array,
+  revision = false,
+) {
+  const key = crypto.randomUUID();
+  objects.set(key, bytes);
+  const rows = revision
+    ? await sql`INSERT INTO listing_revision_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, 'image/png') RETURNING id`
+    : await sql`INSERT INTO listing_photos (listing_id, object_key, content_type) VALUES (${listingId}, ${key}, 'image/png') RETURNING id`;
+  return rows[0].id as string;
+}
+
 test(
-  "owners cannot delete pending first-submission photos and owner-admins can add revision photos",
+  "owners cannot delete pending first-submission photos and deleting a revision photo invalidates review tokens",
   { skip: !database },
   async () => {
     assert.ok(database);
     process.env.DATABASE_URL = database;
+    const objects = new Map<string, Uint8Array>();
     globalThis.testPhotoBucket = {
       async put() {},
       async get() {
@@ -33,32 +49,24 @@ test(
     const [listing] =
       await sql`INSERT INTO listings (owner_user_id, review_status) VALUES ('photo-owner', 'draft') RETURNING id`;
     try {
-      const id = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([1]),
-        "image/png",
-        "photo-owner",
-      );
+      const id = await insertPhoto(sql, listing.id, objects, new Uint8Array([1]));
       await sql`UPDATE listings SET review_status = 'pending' WHERE id = ${listing.id}`;
       assert.equal(await photos.deletePhoto(id!, "photo-owner"), "not-found");
       assert.equal((await photos.listPhotos(listing.id, "photo-owner"))?.length, 1);
       await sql`UPDATE listings SET published = true, review_status = 'published' WHERE id = ${listing.id}`;
       await sql`INSERT INTO listing_revisions (listing_id, content, status, base_publication_version) VALUES (${listing.id}, '{}', 'returned', 0)`;
       const { getDrafts, reviewDraft } = await import("../src/server/drafts.server");
-      assert.ok(
-        await photos.uploadPhoto(listing.id, new Uint8Array([2]), "image/png", "photo-owner", true),
-      );
+      const revisionPhoto = await insertPhoto(sql, listing.id, objects, new Uint8Array([2]), true);
       assert.equal((await photos.listPhotos(listing.id, "photo-owner"))?.length, 1);
       await sql`UPDATE listing_revisions SET status = 'pending' WHERE listing_id = ${listing.id}`;
       const before = (await getDrafts("photo-owner")).listings[0].submission_token;
-      assert.ok(
-        await photos.uploadPhoto(listing.id, new Uint8Array([3]), "image/png", "photo-owner", true),
-      );
+      assert.equal(await photos.deletePhoto(revisionPhoto, "photo-owner", true), "deleted");
       const after = (await getDrafts("photo-owner")).listings[0].submission_token;
       assert.notEqual(after, before);
       assert.equal(await reviewDraft(listing.id, "return", "Needs work", before), 409);
       assert.equal(await reviewDraft(listing.id, "return", "Needs work", after), 200);
     } finally {
+      await sql`DELETE FROM listing_revision_photos WHERE listing_id = ${listing.id}`;
       await sql`DELETE FROM listing_revisions WHERE listing_id = ${listing.id}`;
       await sql`DELETE FROM listing_photos WHERE listing_id = ${listing.id}`;
       await sql`DELETE FROM listings WHERE id = ${listing.id}`;
@@ -103,20 +111,8 @@ test(
       const photos = await import("../src/server/photos.server.ts");
       [listing] = await sql<{ id: string }[]>`INSERT INTO listings DEFAULT VALUES RETURNING id`;
       assert.ok(listing);
-      const first = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([1]),
-        "image/png",
-        undefined,
-        true,
-      );
-      const second = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([2]),
-        "image/png",
-        undefined,
-        true,
-      );
+      const first = await insertPhoto(sql, listing.id, objects, new Uint8Array([1]));
+      const second = await insertPhoto(sql, listing.id, objects, new Uint8Array([2]));
       await sql`UPDATE listings SET published = true WHERE id = ${listing.id}`;
       failDelete = true;
       await assert.rejects(photos.deletePhoto(first, undefined, true), /storage unavailable/);
@@ -128,13 +124,7 @@ test(
       assert.equal(await photos.deletePhoto(second, undefined, true), "last-published-photo");
       assert.ok(await photos.readPhoto(second, false));
 
-      const third = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([3]),
-        "image/png",
-        undefined,
-        true,
-      );
+      const third = await insertPhoto(sql, listing.id, objects, new Uint8Array([3]));
       failDelete = true;
       await assert.rejects(photos.deletePhoto(third, undefined, true), /storage unavailable/);
       failDelete = false;
@@ -143,13 +133,7 @@ test(
       assert.deepEqual(Array.from(listed), [{ id: second }]);
       assert.equal(objects.size, 1);
 
-      const fourth = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([4]),
-        "image/png",
-        undefined,
-        true,
-      );
+      const fourth = await insertPhoto(sql, listing.id, objects, new Uint8Array([4]));
       const outcomes = await Promise.all([
         photos.deletePhoto(second, undefined, true),
         photos.deletePhoto(fourth, undefined, true),
@@ -159,13 +143,7 @@ test(
       assert.ok(remaining);
       assert.equal(remaining.length, 1);
 
-      const same = await photos.uploadPhoto(
-        listing.id,
-        new Uint8Array([5]),
-        "image/png",
-        undefined,
-        true,
-      );
+      const same = await insertPhoto(sql, listing.id, objects, new Uint8Array([5]));
       assert.equal(
         (
           await sql`SELECT count(*)::int AS count FROM listing_photos WHERE listing_id = ${listing.id}`
@@ -218,13 +196,7 @@ test(
 
       const keys = [];
       for (let i = 0; i < 11; i++) {
-        const id = await photos.uploadPhoto(
-          listing.id,
-          new Uint8Array([i]),
-          "image/png",
-          undefined,
-          true,
-        );
+        const id = await insertPhoto(sql, listing.id, objects, new Uint8Array([i]));
         const [row] = await sql`SELECT object_key FROM listing_photos WHERE id = ${id}`;
         keys.push(row.object_key);
         failDelete = true;

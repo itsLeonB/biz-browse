@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   test: {
     include: [
-      "tests/{admin-browser-support,browser-diagnostics,clerk-http-support,auth,separator,test-compose,directory-search,directory-query,directory,profiles-storage,favorites,http,saved-searches,seller-drafts.http,seller-drafts-storage,seller-submission-storage,published-revision-storage,migrations,drafts-storage,photo-deletion,photos,public-comparison}.test.ts",
+      "tests/{admin-browser-support,browser-diagnostics,clerk-http-support,auth,separator,test-compose,directory-search,directory-query,directory,profiles-storage,favorites,http,saved-searches,seller-drafts.http,seller-drafts-storage,seller-submission-storage,published-revision-storage,migrations,drafts-storage,photo-deletion,photos,presigned-storage,public-comparison}.test.ts",
     ],
     fileParallelism: false,
   },

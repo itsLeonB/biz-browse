@@ -196,8 +196,18 @@ export async function completePhoto(
     return id;
   } finally {
     try {
-      if (!committed) await env.PHOTOS.delete(finalKey);
-      await env.PHOTOS.delete(upload.key);
+      if (!committed) {
+        try {
+          await env.PHOTOS.delete(finalKey);
+        } catch {
+          await sql`INSERT INTO pending_photo_deletions (photo_id, object_key) VALUES (${finalKey}, ${finalKey}) ON CONFLICT (object_key) DO NOTHING`;
+        }
+      }
+      try {
+        await env.PHOTOS.delete(upload.key);
+      } catch {
+        console.error("Staged photo cleanup failed");
+      }
     } finally {
       await sql.end();
     }
