@@ -183,7 +183,84 @@ test(
         (await sql`SELECT id FROM listing_revision_photos WHERE listing_id = ${listingId}`).length,
         1,
       );
-      assert.equal(await reviewDraft(listingId, "approve", ""), 200);
+      // Hold the revision lookup after its statement snapshot while approval moves the photo.
+      const suffix = crypto.randomUUID().replaceAll("-", "");
+      const role = `photo_reader_${suffix}`;
+      const gateFunction = `photo_gate_${suffix}`;
+      const gate = Math.floor(Math.random() * 2147483647);
+      const password = crypto.randomUUID();
+      const previousDatabase = process.env.DATABASE_URL;
+      const previousBucket = globalThis.testPhotoBucket;
+      let reader: Promise<unknown> | undefined;
+      let gateHeld = false;
+      let roleCreated = false;
+      const [rlsState] =
+        await sql`SELECT relrowsecurity FROM pg_class WHERE oid = 'listing_revisions'::regclass`;
+      try {
+        await sql.unsafe(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}'`);
+        roleCreated = true;
+        await sql.unsafe(`GRANT USAGE ON SCHEMA public TO "${role}"`);
+        await sql.unsafe(
+          `GRANT SELECT ON listings, listing_revisions, listing_revision_photos, listing_photos, pending_photo_deletions TO "${role}"`,
+        );
+        await sql.unsafe(
+          `CREATE FUNCTION "${gateFunction}"() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$ BEGIN PERFORM pg_advisory_xact_lock(${process.pid}, ${gate}); RETURN true; END $$`,
+        );
+        await sql.unsafe(
+          `CREATE POLICY "${role}" ON listing_revisions FOR SELECT TO "${role}" USING ("${gateFunction}"())`,
+        );
+        await sql`ALTER TABLE listing_revisions ENABLE ROW LEVEL SECURITY`;
+        globalThis.testPhotoBucket = {
+          async put() {},
+          async get() {
+            return null;
+          },
+          async delete() {},
+        };
+        const { listPhotos } = await import("../src/server/photos.server");
+        await sql`SELECT pg_advisory_lock(${process.pid}, ${gate})`;
+        gateHeld = true;
+        const readerUrl = new URL(url);
+        readerUrl.username = role;
+        readerUrl.password = password;
+        process.env.DATABASE_URL = readerUrl.toString();
+        reader = listPhotos(listingId, "revision-owner").then(
+          (photos) => ({ photos }),
+          (error: unknown) => ({ error }),
+        );
+        process.env.DATABASE_URL = previousDatabase;
+        let waiting = false;
+        const deadline = Date.now() + 5000;
+        while (!waiting && Date.now() < deadline) {
+          const [state] =
+            await sql`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename = ${role} AND wait_event_type = 'Lock' AND wait_event = 'advisory') AS waiting`;
+          waiting = state.waiting;
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        assert.ok(waiting, "reader must reach the advisory gate");
+        assert.equal(await reviewDraft(listingId, "approve", ""), 200);
+        await sql`SELECT pg_advisory_unlock(${process.pid}, ${gate})`;
+        gateHeld = false;
+        const result = (await reader) as { photos?: { id: string }[] | null; error?: unknown };
+        if (result.error) throw result.error;
+        assert.deepEqual(
+          result.photos?.map((photo) => photo.id),
+          [originalPhoto[0].id],
+        );
+      } finally {
+        process.env.DATABASE_URL = previousDatabase;
+        if (gateHeld) await sql`SELECT pg_advisory_unlock(${process.pid}, ${gate})`;
+        if (reader) await reader;
+        await sql.unsafe(`DROP POLICY IF EXISTS "${role}" ON listing_revisions`);
+        if (!rlsState.relrowsecurity)
+          await sql`ALTER TABLE listing_revisions DISABLE ROW LEVEL SECURITY`;
+        await sql.unsafe(`DROP FUNCTION IF EXISTS "${gateFunction}"()`);
+        if (roleCreated) {
+          await sql.unsafe(`DROP OWNED BY "${role}"`);
+          await sql.unsafe(`DROP ROLE "${role}"`);
+        }
+        globalThis.testPhotoBucket = previousBucket;
+      }
       assert.equal((await getPublicListing(listingId))?.business_name, "Usaha revisi disetujui");
       assert.equal((await getPublicListing(listingId))?.public_email, "revisi@example.test");
       assert.equal((await getPublicListing(listingId))?.price_excludes, "Properti lama");
