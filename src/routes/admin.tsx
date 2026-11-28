@@ -21,6 +21,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { uploadListingPhoto } from "@/lib/upload-listing-photo";
 
 const requireAdmin = createServerFn().handler(async () => {
   const { isAdmin } = await import("../server/auth.server");
@@ -104,12 +105,7 @@ function Photos({
     setUploading(true);
     setMessage("Mengunggah foto…");
     try {
-      const response = await fetch("/api/photos", {
-        method: "POST",
-        headers: { "Content-Type": file.type, "X-Listing-Id": listingId },
-        body: file,
-      });
-      if (!response.ok) throw new Error();
+      await uploadListingPhoto(listingId, file);
       form.reset();
       try {
         await load();

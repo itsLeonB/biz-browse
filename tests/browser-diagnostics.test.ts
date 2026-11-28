@@ -16,11 +16,15 @@ test("browser diagnostics omit credentials and URL query strings", () => {
   const result = redactBrowserDetails(
     "synthetic-secret-value synthetic-public-value sk_test_example pk_live_example " +
       "eyJhbGciOiJIUzI1NiJ9.payload.signature Bearer opaque-token " +
-      "https://example.com/sign-in?ticket=sk_test_example&next=private-next#private-fragment",
+      "https://example.com/sign-in?ticket=sk_test_example&next=private-next#private-fragment " +
+      "X-Amz-Credential=example%2Fscope&X-Amz-Signature=synthetic-signature&" +
+      'X-Amz-Security-Token=synthetic-session {"x-amz-signature":"json-secret"}',
   );
   expect(result).toBe(
     "<REDACTED> <REDACTED> <REDACTED> <REDACTED> " +
-      "<REDACTED> Bearer <REDACTED> https://example.com/sign-in",
+      "<REDACTED> Bearer <REDACTED> https://example.com/sign-in " +
+      "X-Amz-Credential=<REDACTED>&X-Amz-Signature=<REDACTED>&" +
+      'X-Amz-Security-Token=<REDACTED> {"x-amz-signature":"<REDACTED>"}',
   );
 });
 

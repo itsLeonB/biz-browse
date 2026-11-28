@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { png } from "./image-fixtures";
 
 const assets = await readdir("dist/client/assets").catch(() => []);
 const stylesheet = assets.find((name) => /^styles-.*\.css$/.test(name));
@@ -228,12 +229,26 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
       }
     } else if (req.url === "/api/photos/photo") {
       res.setHeader("Content-Type", "image/png");
-      res.end(
-        Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmWQAAAAASUVORK5CYII=",
-          "base64",
-        ),
-      );
+      res.end(png);
+    } else if (req.url === "/fixture-photo-put" && req.method === "PUT") {
+      res.statusCode = 204;
+      res.end();
+    } else if (req.url === "/api/photos" && req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        const input = JSON.parse(body);
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify(
+            input.action === "prepare"
+              ? { uploadId: "fixture-upload", url: `http://${req.headers.host}/fixture-photo-put` }
+              : { id: "photo" },
+          ),
+        );
+      });
     } else if (req.url?.startsWith("/api/photos")) {
       res.setHeader("Content-Type", "application/json");
       res.end(

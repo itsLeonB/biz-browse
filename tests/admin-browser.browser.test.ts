@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { clerk as clerkTesting, clerkSetup } from "@clerk/testing/playwright";
 import { reportBrowserFailure } from "./browser-diagnostics.ts";
+import { png } from "./image-fixtures";
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -233,10 +234,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       await sellerPage.locator('input[type="file"]').setInputFiles({
         name: "seller.png",
         mimeType: "image/png",
-        buffer: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmWQAAAAASUVORK5CYII=",
-          "base64",
-        ),
+        buffer: png,
       });
       await expect(sellerPage.getByText("Foto tersimpan.")).toBeVisible();
       const savedDraft = await sellerPage.evaluate(async () => {

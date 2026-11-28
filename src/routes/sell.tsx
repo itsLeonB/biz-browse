@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { uploadListingPhoto } from "@/lib/upload-listing-photo";
 
 const requireSellerAccount = createServerFn().handler(async () => {
   const { isSignedIn } = await import("../server/auth.server");
@@ -250,15 +251,7 @@ function Sell() {
     setBusy(true);
     setMessage("Mengunggah foto…");
     try {
-      const response = await fetch("/api/photos", {
-        method: "POST",
-        headers: { "Content-Type": file.type, "X-Listing-Id": value("id") },
-        body: file,
-      });
-      if (response.status === 401 || response.status === 403)
-        throw new Error("Sesi berakhir. Masuk kembali untuk mengunggah foto.");
-      if (!response.ok)
-        throw new Error("Foto gagal diunggah. Gunakan JPEG, PNG, atau WebP hingga 5 MB.");
+      await uploadListingPhoto(value("id"), file);
       await loadPhotos(value("id"));
       setMessage("Foto tersimpan.");
     } catch (error) {

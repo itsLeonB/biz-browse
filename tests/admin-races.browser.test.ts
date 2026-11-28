@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createServer } from "node:http";
+import { png } from "./image-fixtures";
 
 test("admin keeps edits and reports photo and refresh failures correctly", async ({ page }) => {
   test.setTimeout(30_000);
@@ -55,12 +56,13 @@ test("admin keeps edits and reports photo and refresh failures correctly", async
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    const mock = `window.confirm=()=>true; window.calls=[]; window.listings=[{id:'a',business_name:'A',published:false,submission_token:'token-a'},{id:'b',business_name:'B',published:false,submission_token:'token-b'}]; window.photoError=null; window.uploadCount=0; window.photos=[{id:'photo'},{id:'other'}]; window.failRefresh=false; window.fetch=async (url,opts={})=>{ calls.push([url,opts.method]); if(url==='/api/drafts' && opts.method==='POST') return await new Promise(r=>window.finishSave=()=>r(new Response(JSON.stringify({id:'a'})))); if(url==='/api/drafts') return failRefresh ? new Response('',{status:500}) : Response.json({listings,categories:[],cities:[]}); if(url.startsWith('/api/photos?')) { const snapshot=photos.slice(); if(window.delayPhotos) { window.delayPhotos=false; return await new Promise(r=>window.finishPhotos=()=>r(Response.json(snapshot))); } return Response.json(snapshot); } if(url==='/api/photos' && opts.method==='POST') { if(window.failUpload) return new Response(null,{status:500}); photos.push({id:'uploaded'+(++window.uploadCount)}); return new Response(null,{status:204}); } if(url==='/api/photos/photo') { if(photoError?.status===404 || !photoError) photos=photos.filter(p=>p.id!=='photo'); return photoError ? new Response(JSON.stringify(photoError.body),{status:photoError.status}) : new Response(null,{status:204}); } if(url.endsWith('/publish')) { listings[0].published=true; return new Response(null,{status:204}); } if(url.endsWith('/review')) { window.reviewBody=JSON.parse(opts.body); return new Response(null,{status:204}); } return new Response(null,{status:204}); };`;
+    const mock = `window.confirm=()=>true; window.calls=[]; window.listings=[{id:'a',business_name:'A',published:false,submission_token:'token-a'},{id:'b',business_name:'B',published:false,submission_token:'token-b'}]; window.photoError=null; window.uploadCount=0; window.photos=[{id:'photo'},{id:'other'}]; window.failRefresh=false; window.fetch=async (url,opts={})=>{ calls.push([url,opts.method]); if(url==='/api/drafts' && opts.method==='POST') return await new Promise(r=>window.finishSave=()=>r(new Response(JSON.stringify({id:'a'})))); if(url==='/api/drafts') return failRefresh ? new Response('',{status:500}) : Response.json({listings,categories:[],cities:[]}); if(url.startsWith('/api/photos?')) { const snapshot=photos.slice(); if(window.delayPhotos) { window.delayPhotos=false; return await new Promise(r=>window.finishPhotos=()=>r(Response.json(snapshot))); } return Response.json(snapshot); } if(url==='/api/photos' && opts.method==='POST') { if(window.failUpload) return new Response(null,{status:500}); if(JSON.parse(opts.body).action==='prepare') return Response.json({uploadId:'fixture-upload',url:'/fixture-photo-put'}); const id='uploaded'+(++window.uploadCount); photos.push({id}); return Response.json({id}); } if(url==='/fixture-photo-put' && opts.method==='PUT') return new Response(null,{status:204}); if(url==='/api/photos/photo') { if(photoError?.status===404 || !photoError) photos=photos.filter(p=>p.id!=='photo'); return photoError ? new Response(JSON.stringify(photoError.body),{status:photoError.status}) : new Response(null,{status:204}); } if(url.endsWith('/publish')) { listings[0].published=true; return new Response(null,{status:204}); } if(url.endsWith('/review')) { window.reviewBody=JSON.parse(opts.body); return new Response(null,{status:204}); } return new Response(null,{status:204}); };`;
     await page.addInitScript({ content: mock });
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     await page.goto(`http://127.0.0.1:${address.port}/`);
     const script = `(async () => {
+      const photoBytes = Uint8Array.from(atob('${png.toString("base64")}'), c=>c.charCodeAt(0));
       const wait=async f=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,10))}throw Error('timeout '+document.body.innerText+' calls='+JSON.stringify(window.calls))};
       const button=text=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes(text));
       const status=text=>document.body.textContent.includes(text);
@@ -68,13 +70,13 @@ test("admin keeps edits and reports photo and refresh failures correctly", async
       window.confirm=()=>false; button('Hapus foto').click(); await new Promise(r=>setTimeout(r,50));
       const cancelledDelete=!window.calls.some(([,method])=>method==='DELETE'); window.confirm=()=>true;
       const labels=Array.from(document.querySelectorAll('#photos-heading + ul button'),b=>b.getAttribute('aria-label') || b.textContent);
-      window.delayPhotos=true; const file=document.querySelector('#photo'); const files=new DataTransfer(); files.items.add(new File(['x'],'x.png',{type:'image/png'})); file.files=files.files;
+      window.delayPhotos=true; const file=document.querySelector('#photo'); const files=new DataTransfer(); files.items.add(new File([photoBytes],'x.png',{type:'image/png'})); file.files=files.files;
       button('Unggah foto').click(); await wait(()=>window.finishPhotos);
       photoError={status:409,body:{code:'LAST_PUBLISHED_PHOTO'}}; button('Hapus foto').click(); await wait(()=>status('Foto terakhir listing publik'));
       photoError={status:409,body:{code:'OTHER'}}; button('Hapus foto').click(); await wait(()=>status('Foto tidak dapat dihapus.'));
       photoError={status:404,body:{}}; button('Hapus foto').click(); await wait(()=>!document.querySelector('img[src="/api/photos/photo"]'));
       finishPhotos(); await wait(()=>status('Foto tersimpan.') && !button('Unggah foto').disabled); const stalePhoto=!!document.querySelector('img[src="/api/photos/photo"]');
-      const selectFile=()=>{const selection=new DataTransfer(); selection.items.add(new File(['x'],'x.png',{type:'image/png'})); file.files=selection.files};
+      const selectFile=()=>{const selection=new DataTransfer(); selection.items.add(new File([photoBytes],'x.png',{type:'image/png'})); file.files=selection.files};
       window.finishPhotos=null; window.delayPhotos=true; selectFile(); button('Unggah foto').click(); await wait(()=>window.finishPhotos);
       const uploadButton=button('Unggah foto'); const uploadDisabled=uploadButton.disabled;
       selectFile(); uploadButton.form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));

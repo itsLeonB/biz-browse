@@ -17,7 +17,11 @@ export function redactBrowserDetails(text: string) {
   return text
     .replace(/\b(?:sk|pk)_(?:test|live)_[A-Za-z0-9_-]+/g, "<REDACTED>")
     .replace(/\beyJ[A-Za-z0-9_.-]+/g, "<REDACTED>")
-    .replace(/Bearer\s+[^\s"<>]+/gi, "Bearer <REDACTED>");
+    .replace(/Bearer\s+[^\s"<>]+/gi, "Bearer <REDACTED>")
+    .replace(
+      /\b(X-Amz-(?:Credential|Signature|Security-Token))(["']?\s*[:=]\s*["']?)[^&\s"'<>,}]+/gi,
+      "$1$2<REDACTED>",
+    );
 }
 
 export async function reportBrowserFailure({ page }: { page: Page }, info: TestInfo) {
