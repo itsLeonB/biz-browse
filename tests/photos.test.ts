@@ -74,6 +74,20 @@ test(
     });
     assert.deepEqual(await response.json(), [], "denied upload did not add a photo");
     assert.equal((await upload(admin1, "bad")).status, 400);
+    for (const [body, type] of [
+      [Buffer.from([0xff, 0xd8, 0xff]), "image/jpeg"],
+      [png.subarray(0, 8), "image/png"],
+      [Buffer.from("RIFF\x04\x00\x00\x00WEBP", "binary"), "image/webp"],
+      [png.subarray(0, 32), "image/png"],
+      [png, "image/jpeg"],
+    ] as const) {
+      assert.equal((await upload(admin1, body, type)).status, 400, type);
+    }
+    assert.equal((await upload(admin1, Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+    response = await fetch(`${base}/api/photos?listing=${listing}`, {
+      headers: await httpAuthHeaders(admin1),
+    });
+    assert.deepEqual(await response.json(), [], "invalid uploads did not add photos");
     assert.equal(
       (await upload(admin1, png, "image/png", "00000000-0000-4000-8000-000000000000")).status,
       404,
