@@ -64,6 +64,13 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
       ];
       w.fetch = async (url: string, opts: RequestInit = {}) => {
         if (url.startsWith("/api/photos?")) {
+          if (w.testUpload) {
+            if (w.delayRefresh)
+              return new Promise((resolve) => {
+                w.finishRefresh = () => resolve(Response.json([{ id: "uploaded" }]));
+              });
+            return Response.json([]);
+          }
           const id = new URL(url, location.href).searchParams.get("listing");
           if (w.delayA && id === "a") {
             w.delayA = false;
@@ -83,6 +90,16 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
           }
           if (w.failPhotos) throw new Error("reload failed");
           return Response.json([{ id: `photo-${id}` }]);
+        }
+        if (url === "/api/photos" && opts.method === "POST" && w.testUpload) {
+          const action = JSON.parse(String(opts.body)).action;
+          if (action === "prepare")
+            return new Promise((resolve) => {
+              w.finishPrepare = () =>
+                resolve(Response.json({ uploadId: "upload", url: "/upload" }));
+            });
+          w.delayRefresh = true;
+          return Response.json({ id: "uploaded" });
         }
         if (url.startsWith("/api/photos/") && opts.method === "DELETE") {
           if (w.failDelete) throw new Error("delete failed");
@@ -129,6 +146,36 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await page.goto(`http://127.0.0.1:${address.port}/`);
     const selector = page.getByLabel("Pilih draf tersimpan");
     await expect(selector).toHaveValue("a");
+    await page.evaluate(() => {
+      (window as any).testUpload = true;
+    });
+    await selector.selectOption("b");
+    await selector.selectOption("a");
+    await page.getByRole("button", { name: /Kontak dan foto/ }).click();
+    await expect(page.getByText("0 foto tersimpan.")).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "photo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("synthetic"),
+    });
+    await page.waitForFunction(() => Boolean((window as any).finishPrepare));
+    const uploadSuccess = page.getByText("Foto tersimpan.", { exact: true });
+    let successVisible = false;
+    const successWait = uploadSuccess.waitFor().then(() => {
+      successVisible = true;
+    });
+    expect(await uploadSuccess.count()).toBe(0);
+    expect(successVisible).toBe(false);
+    await page.evaluate(() => (window as any).finishPrepare());
+    await page.waitForFunction(() => Boolean((window as any).finishRefresh));
+    expect(await uploadSuccess.count()).toBe(0);
+    expect(successVisible).toBe(false);
+    await page.evaluate(() => (window as any).finishRefresh());
+    await successWait;
+    await expect(page.getByAltText("Foto bisnis")).toBeVisible();
+    await page.evaluate(() => {
+      (window as any).testUpload = false;
+    });
     await page.getByRole("button", { name: /Pratinjau/ }).click();
     await expect(page.getByText("Harga yang diminta: Rp 0", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Informasi bisnis/ }).click();

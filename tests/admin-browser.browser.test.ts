@@ -241,7 +241,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
         mimeType: "image/png",
         buffer: png,
       });
-      await expect(sellerPage.getByText("Foto tersimpan.")).toBeVisible();
+      await expect(sellerPage.getByText("Foto tersimpan.", { exact: true })).toBeVisible();
       const savedDraft = await sellerPage.evaluate(async () => {
         const response = await fetch("/api/drafts", { cache: "no-store" });
         if (!response.ok) return { status: response.status, found: false };
