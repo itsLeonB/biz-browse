@@ -254,12 +254,13 @@ function Admin() {
           }
         : current;
     });
+    return next;
   }
-  async function refresh(success: string | (() => string)) {
-    const message = () => (typeof success === "function" ? success() : success);
+  async function refresh(success: string | ((next?: Data) => string)) {
+    const message = (next?: Data) => (typeof success === "function" ? success(next) : success);
     try {
-      await load();
-      setStatus(message());
+      const next = await load();
+      setStatus(message(next));
     } catch {
       setData((current) => current && { ...current, listings: [] });
       setRefreshFailed(true);
@@ -343,11 +344,14 @@ function Admin() {
       });
       if (!response.ok) throw new Error();
       setReviewReason("");
-      await refresh(
-        action === "approve"
-          ? "Listing disetujui dan kini publik."
-          : "Listing dikembalikan kepada penjual.",
-      );
+      await refresh((next) => {
+        if (action === "return") return "Listing dikembalikan kepada penjual.";
+        const reviewed = next?.listings.find((item) => item.id === draft.id);
+        if (reviewed?.published === true) return "Listing disetujui dan kini publik.";
+        const approved =
+          Number(draft.publication_version) > 0 ? "Revisi disetujui." : "Pengajuan disetujui.";
+        return reviewed?.published === false ? `${approved} Listing tetap pribadi.` : approved;
+      });
     } catch {
       setStatus("Perubahan tinjauan tidak tersimpan. Muat ulang status lalu coba lagi.");
     } finally {
@@ -368,6 +372,10 @@ function Admin() {
       setBusy(false);
     }
   }
+  const staleSubmission =
+    draft.review_status === "pending" &&
+    data?.listings.find((item) => item.id === draft.id)?.submission_token !==
+      draft.submission_token;
   const publicContent =
     typeof draft.public_content === "object" && draft.public_content !== null
       ? draft.public_content
@@ -391,6 +399,8 @@ function Admin() {
       </Alert>
       <p className="status-line mt-3" role="status">
         {status}
+        {staleSubmission &&
+          " Pengajuan berubah. Pilih kembali listing untuk meninjau pengajuan terbaru."}
       </p>
       <div className="admin-layout">
         <aside aria-labelledby="drafts-heading">
@@ -548,7 +558,11 @@ function Admin() {
                 { title: "Harga, lokasi, dan kontak", items: fields.slice(5, 14) },
                 { title: "Angka keuangan (opsional)", items: fields.slice(14) },
               ].map((section) => (
-                <FieldSet className="editor-section" key={section.title}>
+                <FieldSet
+                  className="editor-section"
+                  key={section.title}
+                  disabled={draft.review_status === "pending"}
+                >
                   <FieldLegend>{section.title}</FieldLegend>
                   {section.title === "Angka keuangan (opsional)" && (
                     <FieldDescription>
@@ -600,7 +614,7 @@ function Admin() {
                   </FieldGroup>
                 </FieldSet>
               ))}
-              <FieldSet className="editor-section">
+              <FieldSet className="editor-section" disabled={draft.review_status === "pending"}>
                 <FieldLegend>Kategori dan lokasi</FieldLegend>
                 <FieldGroup className="editor-fields">
                   {(["category", "city"] as const).map((type) => (
@@ -653,7 +667,7 @@ function Admin() {
           </form>
           {typeof draft.id === "string" && draft.id && (
             <Photos
-              key={draft.id}
+              key={`${draft.id}:${formVersion}`}
               listingId={draft.id}
               readOnly={draft.review_status === "pending"}
               revisionPending={draft.published === true && draft.review_status === "pending"}
@@ -682,7 +696,11 @@ function Admin() {
                     type="button"
                     variant="outline"
                     disabled={
-                      busy || refreshFailed || !draft.submission_token || !reviewReason.trim()
+                      busy ||
+                      refreshFailed ||
+                      staleSubmission ||
+                      !draft.submission_token ||
+                      !reviewReason.trim()
                     }
                     onClick={() => void review("return")}
                   >
@@ -690,7 +708,9 @@ function Admin() {
                   </Button>
                   <Button
                     type="button"
-                    disabled={busy || dirty || refreshFailed || !draft.submission_token}
+                    disabled={
+                      busy || dirty || refreshFailed || staleSubmission || !draft.submission_token
+                    }
                     onClick={() => void review("approve")}
                   >
                     Setujui dan terbitkan

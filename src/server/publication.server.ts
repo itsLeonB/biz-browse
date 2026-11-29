@@ -51,7 +51,7 @@ export function isCompleteSellerDraft(listing: Record<string, unknown>, hasPhoto
     hasText(listing.price_includes) &&
     listing.category_id &&
     listing.city_id &&
-    /^[1-9]\d{7,17}$/.test(String(listing.asking_price ?? "")) &&
+    /^\d{1,18}$/.test(String(listing.asking_price ?? "")) &&
     /^[1-9]\d{7,14}$/.test(String(listing.whatsapp ?? "")) &&
     hasPhoto &&
     amountIsValid(listing.monthly_revenue_amount) &&

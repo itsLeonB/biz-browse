@@ -37,7 +37,9 @@ test("failure reports redact URL parameters before writing files or stderr", asy
     url: () => "https://example.com/?ticket=private-ticket#private-fragment",
     evaluate: vi.fn().mockResolvedValue({
       title: "Failed page",
-      text: "https://example.com/sign-in?key=sk_test_example&next=private-next#private-fragment",
+      text:
+        "https://example.com/sign-in?key=sk_test_example&next=private-next#private-fragment " +
+        '{"x-amz-signature":"json-secret","X-Amz-Credential":"json-scope","x-amz-security-token":"json-session","authorization":"Bearer nested-token"}',
       inputs: [],
     }),
   } as unknown as Page;
@@ -52,7 +54,9 @@ test("failure reports redact URL parameters before writing files or stderr", asy
     expect(JSON.parse(stored)).toEqual({
       url: "https://example.com/",
       title: "Failed page",
-      text: "https://example.com/sign-in",
+      text:
+        "https://example.com/sign-in " +
+        '{"x-amz-signature":"<REDACTED>","X-Amz-Credential":"<REDACTED>","x-amz-security-token":"<REDACTED>","authorization":"Bearer <REDACTED>"}',
       inputs: [],
     });
     expect(error).toHaveBeenCalledExactlyOnceWith(`Browser failure details:\n${stored}`);

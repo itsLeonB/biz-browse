@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import {
   directorySearchFromUrl,
@@ -6,6 +6,22 @@ import {
   directorySearchToUrl,
   normalizeDirectorySearch,
 } from "../src/lib/directory-search";
+import { getRouter } from "../src/router";
+
+vi.mock("../src/routeTree.gen", async () => ({
+  routeTree: (await import("@tanstack/react-router")).createRootRoute(),
+}));
+
+test("the router preserves sign-in destinations and rejects unknown directory criteria", () => {
+  const parse = getRouter().options.parseSearch!;
+  assert.deepEqual(parse("?redirect_url=%2Fsell&listing=saved-id&count=2&category=2&category=3"), {
+    redirect_url: "/sell",
+    listing: "saved-id",
+    count: 2,
+    category: ["2", "3"],
+  });
+  assert.equal(normalizeDirectorySearch(parse("?category=2&offerType=asset")), null);
+});
 
 test("directory URLs keep repeated filters and normalize encoded legacy arrays", () => {
   const parsed = directorySearchFromUrl(

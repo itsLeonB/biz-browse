@@ -83,9 +83,6 @@ export function directorySearchFromUrl(search: string): Record<string, unknown> 
           : values
         : values[0];
   }
-  for (const key of params.keys()) {
-    if (!knownKeys.has(key)) criteria[key] = "invalid";
-  }
   return criteria;
 }
 

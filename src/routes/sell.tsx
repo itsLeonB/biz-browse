@@ -110,13 +110,39 @@ function Sell() {
   }, [step]);
   async function loadPhotos(id: string) {
     const version = ++photoVersion.current;
-    const response = await fetch(`/api/photos?listing=${encodeURIComponent(id)}`);
-    if (!response.ok) throw new Error();
-    const next = (await response.json()) as { id: string }[];
-    if (version === photoVersion.current && selectedId.current === id) setPhotos(next);
+    try {
+      const response = await fetch(`/api/photos?listing=${encodeURIComponent(id)}`);
+      if (!response.ok) throw new Error();
+      const next = (await response.json()) as { id: string }[];
+      if (version === photoVersion.current && selectedId.current === id) setPhotos(next);
+    } catch (error) {
+      if (version === photoVersion.current && selectedId.current === id) throw error;
+    }
   }
   function value(name: string) {
     return String(draft[name] ?? "");
+  }
+  function cacheDraft(saved: Draft) {
+    setData((current) => {
+      if (!current) return current;
+      const listings = [...current.listings];
+      const index = listings.findIndex((item) => item.id === saved.id);
+      if (index === -1) listings.push(saved);
+      else listings[index] = { ...listings[index], ...saved };
+      return { ...current, listings };
+    });
+  }
+  async function refreshDrafts(success: string) {
+    setMessage(success);
+    try {
+      const response = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      setData((await response.json()) as Data);
+    } catch {
+      setMessage(
+        `${success} Daftar draf tidak dapat dimuat ulang. Muat ulang halaman untuk mencoba lagi.`,
+      );
+    }
   }
   async function save(event?: FormEvent) {
     event?.preventDefault();
@@ -131,7 +157,7 @@ function Sell() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...draft, id: value("id"), sellerOwned: true }),
       });
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
         setMessage("Sesi berakhir. Masuk kembali, lalu simpan ulang draf.");
         return;
       }
@@ -139,17 +165,21 @@ function Sell() {
       const saved = (await response.json()) as { id: string };
       if (selectedId.current !== id) return;
       selectedId.current = saved.id;
-      setDraft((current) => ({
-        ...current,
+      const changes = {
         id: saved.id,
-        ...(current.published === true || Number(current.publication_version) > 0
+        ...(draft.published === true || Number(draft.publication_version) > 0
           ? { review_status: "pending", review_reason: null }
           : {}),
-      }));
-      setDirty(editVersion.current !== version);
-      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
-      if (refreshed.ok) setData((await refreshed.json()) as Data);
-      setMessage("Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin.");
+      };
+      cacheDraft({ ...draft, ...changes });
+      setDraft((current) => ({ ...current, ...changes }));
+      const changed = editVersion.current !== version;
+      setDirty(changed);
+      await refreshDrafts(
+        changed
+          ? "Draf tersimpan. Perubahan terbaru belum tersimpan."
+          : "Draf tersimpan. Draf hanya dapat dilihat oleh Anda dan admin.",
+      );
     } catch {
       setMessage("Draf tidak tersimpan. Perubahan tetap ada; coba simpan lagi.");
     } finally {
@@ -180,6 +210,7 @@ function Sell() {
       const { id } = (await saved.json()) as { id: string };
       if (selectedId.current !== selected) return;
       selectedId.current = id;
+      cacheDraft({ ...draft, id });
       setDraft((current) => ({ ...current, id }));
       if (editVersion.current !== version) {
         setMessage("Perubahan terbaru belum tersimpan. Simpan dan kirim lagi.");
@@ -197,11 +228,11 @@ function Sell() {
           "Status pengajuan berubah. Muat ulang halaman untuk melihat status terbaru.",
         );
       if (selectedId.current !== id) return;
-      setDraft((current) => ({ ...current, id, review_status: "pending", review_reason: null }));
+      const changes = { id, review_status: "pending", review_reason: null };
+      cacheDraft(changes);
+      setDraft((current) => ({ ...current, ...changes }));
       setDirty(editVersion.current !== version);
-      setMessage("Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.");
-      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
-      if (refreshed.ok) setData((await refreshed.json()) as Data);
+      await refreshDrafts("Pengajuan terkirim. Listing tetap pribadi sampai admin menyetujuinya.");
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -223,18 +254,18 @@ function Sell() {
         throw new Error("Sesi berakhir. Masuk kembali untuk mencoba lagi.");
       if (!response.ok)
         throw new Error("Listing sudah berubah. Muat ulang status sebelum mencoba lagi.");
-      setDraft((current) => ({
-        ...current,
+      const changes = {
+        id: value("id"),
         published: false,
-        review_status: current.review_status === "pending" ? "returned" : current.review_status,
+        review_status: draft.review_status === "pending" ? "returned" : draft.review_status,
         review_reason:
-          current.review_status === "pending"
+          draft.review_status === "pending"
             ? "Listing ditarik dari publik. Revisi tetap tersimpan dan dapat diedit."
-            : current.review_reason,
-      }));
-      setMessage("Listing tidak lagi publik. Revisi tersimpan dan dapat diedit.");
-      const refreshed = await fetch("/api/drafts?scope=seller", { cache: "no-store" });
-      if (refreshed.ok) setData((await refreshed.json()) as Data);
+            : draft.review_reason,
+      };
+      cacheDraft(changes);
+      setDraft((current) => ({ ...current, ...changes }));
+      await refreshDrafts("Listing tidak lagi publik. Revisi tersimpan dan dapat diedit.");
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Listing tidak dapat ditarik. Coba lagi.",
@@ -282,8 +313,8 @@ function Sell() {
   );
   const loading = message === "Memuat draf…";
   const invalid = [
-    ...(value("asking_price") && !/^[1-9]\d{7,17}$/.test(value("asking_price"))
-      ? ["Harga harus berupa angka IDR minimal delapan digit."]
+    ...(value("asking_price") && !/^\d{1,18}$/.test(value("asking_price"))
+      ? ["Harga harus berupa angka IDR hingga 18 digit."]
       : []),
     ...(value("whatsapp") && !/^[1-9]\d{7,14}$/.test(value("whatsapp"))
       ? ["Nomor WhatsApp harus memakai kode negara dan 8–15 digit."]
@@ -574,7 +605,7 @@ function Sell() {
             <p>
               Harga yang diminta:{" "}
               {value("asking_price")
-                ? /^[1-9]\d{7,17}$/.test(value("asking_price"))
+                ? /^\d{1,18}$/.test(value("asking_price"))
                   ? `Rp ${new Intl.NumberFormat("id-ID").format(BigInt(value("asking_price")))}`
                   : "Harga tidak valid"
                 : "Belum diisi"}

@@ -41,7 +41,7 @@ test(
         description: "Bisnis berjalan",
         price_includes: "Peralatan",
         price_excludes: "",
-        asking_price: "100000000",
+        asking_price: "0",
         whatsapp: "628123456789",
         address: "",
         category_id: String(categories[0].id),
@@ -104,7 +104,9 @@ test(
         await sql`SELECT published, review_status FROM listings WHERE id = ${listingId}`;
       assert.equal(approved[0].published, true);
       assert.equal(approved[0].review_status, "published");
-      assert.equal((await getPublicListing(listingId))?.business_name, "Penawaran tertunda");
+      const publicListing = await getPublicListing(listingId);
+      assert.equal(publicListing?.business_name, "Penawaran tertunda");
+      assert.equal(publicListing?.asking_price, "0");
       assert.equal(await reviewDraft(listingId, "approve", "", secondToken), 409);
       assert.equal(
         (await sql`SELECT id FROM listings WHERE id = ${listingId} AND published`).length,

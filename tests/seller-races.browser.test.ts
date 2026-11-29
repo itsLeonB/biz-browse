@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 test("seller keeps edits and draft identity during delayed saves", async ({ page }) => {
   const bundle = await build({
     stdin: {
-      contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {Route} from './src/routes/sell.tsx'; createRoot(document.getElementById('root')).render(React.createElement(Route.component));`,
+      contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {Route} from './src/routes/sell.tsx'; window.act=React.act; createRoot(document.getElementById('root')).render(React.createElement(Route.component));`,
       resolveDir: process.cwd(),
       loader: "jsx",
     },
@@ -50,13 +50,34 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await page.addInitScript(() => {
       const w = window as any;
       w.confirm = () => false;
+      w.records = [
+        { id: "a", business_name: "A", asking_price: "0", submission_token: "token-a" },
+        {
+          id: "b",
+          business_name: "B",
+          published: true,
+          publication_version: 1,
+          review_status: "pending",
+          submission_token: "token-b",
+        },
+      ];
       w.fetch = async (url: string, opts: RequestInit = {}) => {
         if (url.startsWith("/api/photos?")) {
           const id = new URL(url, location.href).searchParams.get("listing");
           if (w.delayA && id === "a") {
             w.delayA = false;
-            return new Promise((resolve) => {
-              w.finishPhotos = () => resolve(Response.json([{ id: "old-a" }]));
+            return new Promise((resolve, reject) => {
+              w.finishPhotos = async (fail = false) => {
+                w.IS_REACT_ACT_ENVIRONMENT = true;
+                try {
+                  await w.act(async () => {
+                    if (fail) reject(new Error("old selection failed"));
+                    else resolve(Response.json([{ id: "old-a" }]));
+                  });
+                } finally {
+                  w.IS_REACT_ACT_ENVIRONMENT = false;
+                }
+              };
             });
           }
           if (w.failPhotos) throw new Error("reload failed");
@@ -66,29 +87,38 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
           if (w.failDelete) throw new Error("delete failed");
           return new Response(null, { status: 204 });
         }
-        if (url.endsWith("/submit")) return new Response(null, { status: 400 });
+        if (url.endsWith("/submit")) {
+          if (w.submitStatus === 200) {
+            const record = w.records.find((item: any) => item.id === url.split("/")[3]);
+            record.review_status = "pending";
+            record.review_reason = null;
+          }
+          return new Response(null, { status: w.submitStatus ?? 400 });
+        }
+        if (url.endsWith("/unpublish")) {
+          const record = w.records.find((item: any) => item.id === url.split("/")[3]);
+          record.published = false;
+          record.review_status = "returned";
+          return new Response(null, { status: 204 });
+        }
         if (url === "/api/drafts" && opts.method === "POST") {
           w.posts = [...(w.posts || []), JSON.parse(String(opts.body))];
-          if (w.autoSave) return Response.json({ id: "new-id" });
+          if (w.saveStatus) return new Response(null, { status: w.saveStatus });
+          const submitted = JSON.parse(String(opts.body));
+          const persist = () => {
+            const id = submitted.id || "new-id";
+            w.records = [...w.records.filter((item: any) => item.id !== id), { ...submitted, id }];
+            return Response.json({ id });
+          };
+          if (w.autoSave) return persist();
           return new Promise((resolve) => {
-            w.finishSave = () => resolve(Response.json({ id: "a" }));
+            w.finishSave = () => resolve(persist());
           });
         }
         if (url === "/api/drafts?scope=seller")
-          return Response.json({
-            listings: [
-              { id: "a", business_name: "A", submission_token: "token-a" },
-              {
-                id: "b",
-                business_name: "B",
-                published: true,
-                review_status: "pending",
-                submission_token: "token-b",
-              },
-            ],
-            categories: [],
-            cities: [],
-          });
+          return w.failRefresh
+            ? new Response(null, { status: 503 })
+            : Response.json({ listings: w.records, categories: [], cities: [] });
         return new Response(null, { status: 204 });
       };
     });
@@ -97,12 +127,18 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await page.goto(`http://127.0.0.1:${address.port}/`);
     const selector = page.getByLabel("Pilih draf tersimpan");
     await expect(selector).toHaveValue("a");
+    await page.getByRole("button", { name: /Pratinjau/ }).click();
+    await expect(page.getByText("Harga yang diminta: Rp 0", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Informasi bisnis/ }).click();
     const name = page.locator('[name="business_name"]');
     await name.fill("First edit");
     await page.getByRole("button", { name: "Simpan draf" }).click();
     await expect(selector).toBeDisabled();
     await name.fill("Edit during save");
-    await page.evaluate(() => (window as any).finishSave());
+    await page.evaluate(() => {
+      (window as any).failRefresh = true;
+      (window as any).finishSave();
+    });
     await expect(selector).toBeEnabled();
     await selector.selectOption("b");
     await expect(name).toHaveValue("Edit during save");
@@ -113,6 +149,7 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     });
     await selector.selectOption("b");
     await selector.selectOption("a");
+    await expect(name).toHaveValue("First edit");
     await page.waitForFunction(() => Boolean((window as any).finishPhotos));
     await selector.selectOption("b");
     await expect(page.getByRole("button", { name: "Simpan draf" })).toBeEnabled();
@@ -120,6 +157,20 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await expect(page.locator('img[src="/api/photos/photo-b"]')).toBeVisible();
     await page.evaluate(() => (window as any).finishPhotos());
     await expect(page.locator('img[src="/api/photos/old-a"]')).toHaveCount(0);
+    await expect(page.locator('img[src="/api/photos/photo-b"]')).toBeVisible();
+    await page.evaluate(() => {
+      (window as any).delayA = true;
+      (window as any).finishPhotos = null;
+    });
+    await selector.selectOption("a");
+    await page.waitForFunction(() => Boolean((window as any).finishPhotos));
+    await selector.selectOption("b");
+    await expect(page.locator('img[src="/api/photos/photo-b"]')).toBeVisible();
+    await page.evaluate(() => (window as any).finishPhotos(true));
+    await expect(
+      page.getByRole("status").filter({ hasText: "Foto draf tidak dapat dimuat" }),
+    ).toHaveCount(0);
+    await expect(page.locator('img[src="/api/photos/photo-b"]')).toBeVisible();
     await page.evaluate(() => {
       (window as any).failDelete = true;
     });
@@ -148,6 +199,33 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await expect(selector).toHaveValue("new-id");
     await page.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
     await expect.poll(() => page.evaluate(() => (window as any).posts.at(-1).id)).toBe("new-id");
+    await page.evaluate(() => {
+      (window as any).submitStatus = 200;
+    });
+    await page.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Pengajuan terkirim" })).toBeVisible();
+    await selector.selectOption("b");
+    await selector.selectOption("new-id");
+    await page.getByRole("button", { name: /Informasi bisnis/ }).click();
+    await expect(name).toBeDisabled();
+    await selector.selectOption("b");
+    await page.getByRole("button", { name: "Tarik listing dari publik" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Listing tidak lagi publik" }),
+    ).toBeVisible();
+    await selector.selectOption("a");
+    await selector.selectOption("b");
+    await expect(page.getByRole("button", { name: "Tarik listing dari publik" })).toHaveCount(0);
+    await expect(name).toBeEnabled();
+    await name.fill("Keep unsaved fields");
+    for (const status of [401, 403]) {
+      await page.evaluate((status) => {
+        (window as any).saveStatus = status;
+      }, status);
+      await page.getByRole("button", { name: "Simpan draf" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Sesi berakhir" })).toBeVisible();
+      await expect(name).toHaveValue("Keep unsaved fields");
+    }
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),

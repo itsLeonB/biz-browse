@@ -818,6 +818,11 @@ test("pages reflow, expose named controls, and pass axe with fixture data", asyn
     });
     await expect(page.getByRole("link", { name: /Warung Mawar Uji/ })).toHaveCount(0);
     await expect(page.getByText("Sesi berakhir.")).toBeVisible();
+    await page.route("**/api/profile", (route) => route.fulfill({ json: { active: "seller" } }));
+    await page.route("**/api/drafts?scope=seller", (route) => route.fulfill({ status: 403 }));
+    await page.goto(`http://127.0.0.1:${address.port}/?page=profile`);
+    await expect(page.getByRole("heading", { name: "Masuk ke akun", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Coba lagi", exact: true })).toHaveCount(0);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

@@ -37,8 +37,10 @@ export async function reportBrowserFailure({ page }: { page: Page }, info: TestI
         type: input.type,
       })),
     }));
-    const output = redactBrowserDetails(
-      JSON.stringify({ url: `${url.origin}${url.pathname}`, ...details }, null, 2),
+    const output = JSON.stringify(
+      { url: `${url.origin}${url.pathname}`, ...details },
+      (_key, value) => (typeof value === "string" ? redactBrowserDetails(value) : value),
+      2,
     );
     const path = info.outputPath("browser-failure.json");
     await mkdir(dirname(path), { recursive: true });
