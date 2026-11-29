@@ -50,6 +50,7 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await page.addInitScript(() => {
       const w = window as any;
       w.confirm = () => false;
+      w.submitStatuses = [400, 400, 200];
       w.records = [
         { id: "a", business_name: "A", asking_price: "0", submission_token: "token-a" },
         {
@@ -88,12 +89,13 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
           return new Response(null, { status: 204 });
         }
         if (url.endsWith("/submit")) {
-          if (w.submitStatus === 200) {
+          const status = w.submitStatuses.shift() ?? 400;
+          if (status === 200) {
             const record = w.records.find((item: any) => item.id === url.split("/")[3]);
             record.review_status = "pending";
             record.review_reason = null;
           }
-          return new Response(null, { status: w.submitStatus ?? 400 });
+          return new Response(null, { status });
         }
         if (url.endsWith("/unpublish")) {
           const record = w.records.find((item: any) => item.id === url.split("/")[3]);
@@ -199,9 +201,6 @@ test("seller keeps edits and draft identity during delayed saves", async ({ page
     await expect(selector).toHaveValue("new-id");
     await page.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
     await expect.poll(() => page.evaluate(() => (window as any).posts.at(-1).id)).toBe("new-id");
-    await page.evaluate(() => {
-      (window as any).submitStatus = 200;
-    });
     await page.getByRole("button", { name: "Kirim untuk ditinjau" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Pengajuan terkirim" })).toBeVisible();
     await selector.selectOption("b");
