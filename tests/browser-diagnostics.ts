@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { Page, Response, TestInfo } from "@playwright/test";
+import type { Page, Request, Response, TestInfo } from "@playwright/test";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,6 +41,45 @@ export function capturePhotoResponses(page: Page) {
   };
 }
 
+export function capturePhotoUploadStages(page: Page) {
+  const stages: { stage: "prepare" | "put" | "complete"; status?: number; failed?: boolean }[] = [];
+  const requests = new WeakMap<Request, (typeof stages)[number]>();
+  const onRequest = (request: Request) => {
+    const path = new URL(request.url()).pathname;
+    let stage: (typeof stages)[number]["stage"] | undefined;
+    if (request.method() === "POST" && path === "/api/photos") {
+      try {
+        const action = JSON.parse(request.postData() ?? "null")?.action;
+        if (action === "prepare" || action === "complete") stage = action;
+      } catch {}
+    } else if (request.method() === "PUT" && path.startsWith("/cdn-cgi/local/r2/s3/")) {
+      stage = "put";
+    }
+    if (!stage) return;
+    const summary = { stage };
+    stages.push(summary);
+    if (stages.length > 10) stages.shift();
+    requests.set(request, summary);
+  };
+  const onResponse = (response: Response) => {
+    const summary = requests.get(response.request());
+    if (summary) summary.status = response.status();
+  };
+  const onFailed = (request: Request) => {
+    const summary = requests.get(request);
+    if (summary) summary.failed = true;
+  };
+  page.on("request", onRequest);
+  page.on("response", onResponse);
+  page.on("requestfailed", onFailed);
+  return () => {
+    page.off("request", onRequest);
+    page.off("response", onResponse);
+    page.off("requestfailed", onFailed);
+    return stages;
+  };
+}
+
 export function redactBrowserDetails(text: string) {
   text = text.replace(/https?:\/\/[^\s"<>]+/g, (value) => {
     try {
@@ -69,6 +108,11 @@ export async function reportBrowserFailure(
   extra?: {
     photoResponses: { status: number; listingId?: string; resultCount: number | null }[];
     selectedListingId?: string;
+    photoUploadStages?: {
+      stage: "prepare" | "put" | "complete";
+      status?: number;
+      failed?: boolean;
+    }[];
   },
   pathOnly = false,
 ) {

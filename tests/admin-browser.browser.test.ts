@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { clerk as clerkTesting, clerkSetup } from "@clerk/testing/playwright";
 import {
   capturePhotoResponses,
+  capturePhotoUploadStages,
   reportBrowserFailure,
   validatedListingId,
 } from "./browser-diagnostics.ts";
@@ -212,6 +213,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     );
     const sellerPage = await browser.newPage();
     const photoResponses = capturePhotoResponses(sellerPage);
+    const photoUploadStages = capturePhotoUploadStages(sellerPage);
     try {
       await sellerPage.goto(base);
       await clerkTesting.signIn({ page: sellerPage, emailAddress: sellerEmail });
@@ -416,7 +418,11 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
             expectedStatus: "passed",
             outputPath: () => info.outputPath("seller", "browser-failure.json"),
           },
-          { selectedListingId, photoResponses: await photoResponses() },
+          {
+            selectedListingId,
+            photoResponses: await photoResponses(),
+            photoUploadStages: photoUploadStages(),
+          },
           true,
         );
       } catch {

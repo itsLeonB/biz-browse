@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import {
   capturePhotoResponses,
+  capturePhotoUploadStages,
   redactBrowserDetails,
   reportBrowserFailure,
   validatedListingId,
@@ -63,6 +64,34 @@ test("photo summaries keep only status, count and validated listing IDs", async 
   const boundedSnapshot = capturePhotoResponses(page);
   for (let i = 0; i < 12; i++) respond("https://example.com/api/photos", 200, []);
   expect(await boundedSnapshot()).toHaveLength(10);
+});
+
+test("upload diagnostics record only bounded stages and status", () => {
+  const listeners = new Map<string, (value: never) => void>();
+  const page = {
+    on: (event: string, callback: (value: never) => void) => listeners.set(event, callback),
+    off: (event: string) => listeners.delete(event),
+  } as unknown as Page;
+  const snapshot = capturePhotoUploadStages(page);
+  const emit = (event: string, value: unknown) => listeners.get(event)?.(value as never);
+  const prepare = {
+    url: () => "http://localhost/api/photos?secret=private",
+    method: () => "POST",
+    postData: () => JSON.stringify({ action: "prepare", secret: "private" }),
+  };
+  const put = {
+    url: () => "http://localhost/cdn-cgi/local/r2/s3/bucket/key?signature=private",
+    method: () => "PUT",
+  };
+  emit("request", prepare);
+  emit("response", { request: () => prepare, status: () => 200 });
+  emit("request", put);
+  emit("requestfailed", put);
+  expect(snapshot()).toEqual([
+    { stage: "prepare", status: 200 },
+    { stage: "put", failed: true },
+  ]);
+  expect(listeners.size).toBe(0);
 });
 
 test("failure reports redact URL parameters before writing files or stderr", async () => {
