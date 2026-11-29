@@ -2,6 +2,10 @@
 
 When creating or changing migrations, follow `docs/migrations.md`.
 
+## Photo uploads
+
+Read `docs/photo-uploads.md` before changing upload code, validation policy or limits, storage configuration, or upload tests.
+
 ## Agent skills
 
 ### Issue tracker

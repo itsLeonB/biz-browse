@@ -30,4 +30,10 @@ Wrangler serves the local S3 API at `/cdn-cgi/local/r2/s3`. The synthetic creden
 
 Local tests use real S3 signature checks, conditional copies, and an isolated PostgreSQL 18 database. They do not prove production R2 setup or full image integrity.
 
+### Docker browser ports
+
+The local signer uses the request origin for browser upload URLs and server-side copy URLs. Use the same random port on the host and in the container for Docker browser tests. Publish the host port on loopback. Vite, health checks, and readiness checks must use that port.
+
+With different ports, the browser PUT can succeed while completion calls a port that is not listening inside the container.
+
 References: [presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [bucket CORS](https://developers.cloudflare.com/r2/buckets/cors/), and [local R2 S3](https://developers.cloudflare.com/r2/local-development/#serve-buckets-over-the-s3-api).
