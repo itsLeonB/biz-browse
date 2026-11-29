@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/r
 import { StoreIcon } from "lucide-react";
 import stylesheet from "../styles.css?url";
 import { buttonVariants } from "@/components/ui/button";
+import { ComparisonBar } from "@/components/comparison";
 import {
   Empty,
   EmptyHeader,
@@ -26,7 +27,7 @@ export const Route = createRootRoute({
           <EmptyDescription>Listing ini tidak tersedia atau tidak lagi publik.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <a className={buttonVariants()} href="/">
+          <a className={buttonVariants()} href="/explore">
             Kembali ke direktori
           </a>
         </EmptyContent>
@@ -40,8 +41,8 @@ function Root({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Direktori Bisnis</title>
-        <meta name="theme-color" content="#ffffff" />
+        <title>AlihUsaha</title>
+        <meta name="theme-color" content="#233c30" />
         <meta
           name="description"
           content="Temukan bisnis yang dijual di Indonesia. Telusuri kategori, kota, dan harga, lalu hubungi pemilik melalui WhatsApp."
@@ -59,19 +60,41 @@ function Root({ children }: { children: ReactNode }) {
                 <span className="brand-mark">
                   <StoreIcon aria-hidden="true" className="size-5" />
                 </span>
-                Direktori Bisnis
+                AlihUsaha
               </a>
               <div className="nav-links">
                 <Link to="/" reloadDocument activeOptions={{ exact: true }}>
+                  Beranda
+                </Link>
+                <Link to="/explore" reloadDocument>
                   Jelajahi bisnis
                 </Link>
+                <a href="/profile">Profil</a>
+                <a href="/sell">Jual bisnis</a>
                 <Link to="/admin" reloadDocument>
                   Admin
                 </Link>
               </div>
+              <details className="mobile-navigation">
+                <summary>Menu</summary>
+                <div className="mobile-navigation-links">
+                  <Link to="/" reloadDocument>
+                    Beranda
+                  </Link>
+                  <Link to="/explore" reloadDocument>
+                    Jelajahi bisnis
+                  </Link>
+                  <a href="/profile">Profil</a>
+                  <a href="/sell">Jual bisnis</a>
+                  <Link to="/admin" reloadDocument>
+                    Admin
+                  </Link>
+                </div>
+              </details>
             </nav>
           </header>
           {children}
+          <ComparisonBar />
           <footer className="site-footer">
             <div>
               <p>Bisnis yang dijual di Indonesia.</p>

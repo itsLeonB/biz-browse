@@ -11,12 +11,22 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CompareRouteImport } from './routes/compare'
+import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as SellRouteImport } from './routes/sell'
+import { Route as ApiComparisonRouteImport } from './routes/api.comparison'
 import { Route as ApiDraftsRouteImport } from './routes/api.drafts'
+import { Route as ApiFavoritesRouteImport } from './routes/api.favorites'
 import { Route as ApiPhotosRouteImport } from './routes/api.photos'
+import { Route as ApiProfileRouteImport } from './routes/api.profile'
+import { Route as ApiSavedSearchesRouteImport } from './routes/api.saved-searches'
 import { Route as ListingsListingIdRouteImport } from './routes/listings.$listingId'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as ApiPhotosPhotoIdRouteImport } from './routes/api.photos.$photoId'
 import { Route as ApiDraftsListingIdPublishRouteImport } from './routes/api.drafts.$listingId.publish'
+import { Route as ApiDraftsListingIdReviewRouteImport } from './routes/api.drafts.$listingId.review'
+import { Route as ApiDraftsListingIdSubmitRouteImport } from './routes/api.drafts.$listingId.submit'
 import { Route as ApiDraftsListingIdUnpublishRouteImport } from './routes/api.drafts.$listingId.unpublish'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,14 +39,54 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExploreRoute = ExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SellRoute = SellRouteImport.update({
+  id: '/sell',
+  path: '/sell',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiComparisonRoute = ApiComparisonRouteImport.update({
+  id: '/api/comparison',
+  path: '/api/comparison',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDraftsRoute = ApiDraftsRouteImport.update({
   id: '/api/drafts',
   path: '/api/drafts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFavoritesRoute = ApiFavoritesRouteImport.update({
+  id: '/api/favorites',
+  path: '/api/favorites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPhotosRoute = ApiPhotosRouteImport.update({
   id: '/api/photos',
   path: '/api/photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProfileRoute = ApiProfileRouteImport.update({
+  id: '/api/profile',
+  path: '/api/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSavedSearchesRoute = ApiSavedSearchesRouteImport.update({
+  id: '/api/saved-searches',
+  path: '/api/saved-searches',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ListingsListingIdRoute = ListingsListingIdRouteImport.update({
@@ -60,6 +110,18 @@ const ApiDraftsListingIdPublishRoute =
     path: '/$listingId/publish',
     getParentRoute: () => ApiDraftsRoute,
   } as any)
+const ApiDraftsListingIdReviewRoute =
+  ApiDraftsListingIdReviewRouteImport.update({
+    id: '/$listingId/review',
+    path: '/$listingId/review',
+    getParentRoute: () => ApiDraftsRoute,
+  } as any)
+const ApiDraftsListingIdSubmitRoute =
+  ApiDraftsListingIdSubmitRouteImport.update({
+    id: '/$listingId/submit',
+    path: '/$listingId/submit',
+    getParentRoute: () => ApiDraftsRoute,
+  } as any)
 const ApiDraftsListingIdUnpublishRoute =
   ApiDraftsListingIdUnpublishRouteImport.update({
     id: '/$listingId/unpublish',
@@ -70,35 +132,65 @@ const ApiDraftsListingIdUnpublishRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
+  '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
+  '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compare': typeof CompareRoute
+  '/explore': typeof ExploreRoute
+  '/profile': typeof ProfileRoute
+  '/sell': typeof SellRoute
+  '/api/comparison': typeof ApiComparisonRoute
   '/api/drafts': typeof ApiDraftsRouteWithChildren
+  '/api/favorites': typeof ApiFavoritesRoute
   '/api/photos': typeof ApiPhotosRouteWithChildren
+  '/api/profile': typeof ApiProfileRoute
+  '/api/saved-searches': typeof ApiSavedSearchesRoute
   '/listings/$listingId': typeof ListingsListingIdRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/api/photos/$photoId': typeof ApiPhotosPhotoIdRoute
   '/api/drafts/$listingId/publish': typeof ApiDraftsListingIdPublishRoute
+  '/api/drafts/$listingId/review': typeof ApiDraftsListingIdReviewRoute
+  '/api/drafts/$listingId/submit': typeof ApiDraftsListingIdSubmitRoute
   '/api/drafts/$listingId/unpublish': typeof ApiDraftsListingIdUnpublishRoute
 }
 export interface FileRouteTypes {
@@ -106,42 +198,80 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/compare'
+    | '/explore'
+    | '/profile'
+    | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
+    | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin'
+    | '/compare'
+    | '/explore'
+    | '/profile'
+    | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
+    | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   id:
     | '__root__'
     | '/'
     | '/admin'
+    | '/compare'
+    | '/explore'
+    | '/profile'
+    | '/sell'
+    | '/api/comparison'
     | '/api/drafts'
+    | '/api/favorites'
     | '/api/photos'
+    | '/api/profile'
+    | '/api/saved-searches'
     | '/listings/$listingId'
     | '/sign-in/$'
     | '/api/photos/$photoId'
     | '/api/drafts/$listingId/publish'
+    | '/api/drafts/$listingId/review'
+    | '/api/drafts/$listingId/submit'
     | '/api/drafts/$listingId/unpublish'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CompareRoute: typeof CompareRoute
+  ExploreRoute: typeof ExploreRoute
+  ProfileRoute: typeof ProfileRoute
+  SellRoute: typeof SellRoute
+  ApiComparisonRoute: typeof ApiComparisonRoute
   ApiDraftsRoute: typeof ApiDraftsRouteWithChildren
+  ApiFavoritesRoute: typeof ApiFavoritesRoute
   ApiPhotosRoute: typeof ApiPhotosRouteWithChildren
+  ApiProfileRoute: typeof ApiProfileRoute
+  ApiSavedSearchesRoute: typeof ApiSavedSearchesRoute
   ListingsListingIdRoute: typeof ListingsListingIdRoute
   SignInSplatRoute: typeof SignInSplatRoute
 }
@@ -162,6 +292,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/explore': {
+      id: '/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sell': {
+      id: '/sell'
+      path: '/sell'
+      fullPath: '/sell'
+      preLoaderRoute: typeof SellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/comparison': {
+      id: '/api/comparison'
+      path: '/api/comparison'
+      fullPath: '/api/comparison'
+      preLoaderRoute: typeof ApiComparisonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/drafts': {
       id: '/api/drafts'
       path: '/api/drafts'
@@ -169,11 +334,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDraftsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/favorites': {
+      id: '/api/favorites'
+      path: '/api/favorites'
+      fullPath: '/api/favorites'
+      preLoaderRoute: typeof ApiFavoritesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/photos': {
       id: '/api/photos'
       path: '/api/photos'
       fullPath: '/api/photos'
       preLoaderRoute: typeof ApiPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/profile': {
+      id: '/api/profile'
+      path: '/api/profile'
+      fullPath: '/api/profile'
+      preLoaderRoute: typeof ApiProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/saved-searches': {
+      id: '/api/saved-searches'
+      path: '/api/saved-searches'
+      fullPath: '/api/saved-searches'
+      preLoaderRoute: typeof ApiSavedSearchesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/listings/$listingId': {
@@ -204,6 +390,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDraftsListingIdPublishRouteImport
       parentRoute: typeof ApiDraftsRoute
     }
+    '/api/drafts/$listingId/review': {
+      id: '/api/drafts/$listingId/review'
+      path: '/$listingId/review'
+      fullPath: '/api/drafts/$listingId/review'
+      preLoaderRoute: typeof ApiDraftsListingIdReviewRouteImport
+      parentRoute: typeof ApiDraftsRoute
+    }
+    '/api/drafts/$listingId/submit': {
+      id: '/api/drafts/$listingId/submit'
+      path: '/$listingId/submit'
+      fullPath: '/api/drafts/$listingId/submit'
+      preLoaderRoute: typeof ApiDraftsListingIdSubmitRouteImport
+      parentRoute: typeof ApiDraftsRoute
+    }
     '/api/drafts/$listingId/unpublish': {
       id: '/api/drafts/$listingId/unpublish'
       path: '/$listingId/unpublish'
@@ -216,11 +416,15 @@ declare module '@tanstack/react-router' {
 
 interface ApiDraftsRouteChildren {
   ApiDraftsListingIdPublishRoute: typeof ApiDraftsListingIdPublishRoute
+  ApiDraftsListingIdReviewRoute: typeof ApiDraftsListingIdReviewRoute
+  ApiDraftsListingIdSubmitRoute: typeof ApiDraftsListingIdSubmitRoute
   ApiDraftsListingIdUnpublishRoute: typeof ApiDraftsListingIdUnpublishRoute
 }
 
 const ApiDraftsRouteChildren: ApiDraftsRouteChildren = {
   ApiDraftsListingIdPublishRoute: ApiDraftsListingIdPublishRoute,
+  ApiDraftsListingIdReviewRoute: ApiDraftsListingIdReviewRoute,
+  ApiDraftsListingIdSubmitRoute: ApiDraftsListingIdSubmitRoute,
   ApiDraftsListingIdUnpublishRoute: ApiDraftsListingIdUnpublishRoute,
 }
 
@@ -243,8 +447,16 @@ const ApiPhotosRouteWithChildren = ApiPhotosRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CompareRoute: CompareRoute,
+  ExploreRoute: ExploreRoute,
+  ProfileRoute: ProfileRoute,
+  SellRoute: SellRoute,
+  ApiComparisonRoute: ApiComparisonRoute,
   ApiDraftsRoute: ApiDraftsRouteWithChildren,
+  ApiFavoritesRoute: ApiFavoritesRoute,
   ApiPhotosRoute: ApiPhotosRouteWithChildren,
+  ApiProfileRoute: ApiProfileRoute,
+  ApiSavedSearchesRoute: ApiSavedSearchesRoute,
   ListingsListingIdRoute: ListingsListingIdRoute,
   SignInSplatRoute: SignInSplatRoute,
 }

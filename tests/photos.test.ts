@@ -1,6 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { httpAuthHeaders } from "./clerk-http-support";
+import { jpeg, png, webp } from "./image-fixtures";
+import { uploadPhotoHttp } from "./photo-http-support";
 
 const base = process.env.TEST_BASE_URL;
 assert.ok(base, "Set TEST_BASE_URL to the isolated test app; see README.md");
@@ -29,10 +31,6 @@ const draft = {
   profit_period: "",
   profit_meaning: "",
 };
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmWQAAAAASUVORK5CYII=",
-  "base64",
-);
 
 test(
   "admins manage private photos; outsiders cannot access them",
@@ -54,25 +52,54 @@ test(
     const { id: listing } = (await response.json()) as { id: string };
     const upload = async (
       sessionId: string | undefined,
-      body: BodyInit,
+      body: Buffer,
       type = "image/png",
       listingId = listing,
-    ) =>
-      fetch(`${base}/api/photos`, {
-        method: "POST",
-        headers: {
-          ...(await httpAuthHeaders(sessionId)),
-          Origin: origin,
-          "Content-Type": type,
-          "X-Listing-Id": listingId,
-        },
-        body,
+    ) => uploadPhotoHttp(base, await httpAuthHeaders(sessionId), listingId, body, type);
+    assert.equal((await upload(outsider, png)).status, 400);
+    response = await fetch(`${base}/api/photos?listing=${listing}`, {
+      headers: await httpAuthHeaders(admin1),
+    });
+    assert.deepEqual(await response.json(), [], "denied upload did not add a photo");
+    assert.equal((await upload(admin1, Buffer.from("bad"))).status, 400);
+    for (const [body, type] of [
+      [Buffer.from([0xff, 0xd8, 0xff]), "image/jpeg"],
+      [png.subarray(0, 8), "image/png"],
+      [Buffer.from("RIFF\x04\x00\x00\x00WEBP", "binary"), "image/webp"],
+      [png, "image/jpeg"],
+    ] as const) {
+      assert.equal((await upload(admin1, body, type)).status, 400, type);
+    }
+    assert.equal((await upload(admin1, Buffer.alloc(5 * 1024 * 1024 + 1))).status, 400);
+    response = await fetch(`${base}/api/photos?listing=${listing}`, {
+      headers: await httpAuthHeaders(admin1),
+    });
+    assert.deepEqual(await response.json(), [], "invalid uploads did not add photos");
+    for (const [body, type] of [
+      [jpeg, "image/jpeg"],
+      [png, "image/png"],
+      [webp, "image/webp"],
+    ] as const) {
+      const uploaded = await upload(admin1, body, type);
+      assert.equal(uploaded.status, 200, type);
+      const { id } = (await uploaded.json()) as { id: string };
+      const stored: Response = await fetch(`${base}/api/photos/${id}`, {
+        headers: await httpAuthHeaders(admin1),
       });
-    assert.equal((await upload(outsider, png)).status, 403);
-    assert.equal((await upload(admin1, "bad")).status, 400);
+      assert.deepEqual(Buffer.from(await stored.arrayBuffer()), body);
+      assert.equal(
+        (
+          await fetch(`${base}/api/photos/${id}`, {
+            method: "DELETE",
+            headers: { ...(await httpAuthHeaders(admin1)), Origin: origin },
+          })
+        ).status,
+        204,
+      );
+    }
     assert.equal(
       (await upload(admin1, png, "image/png", "00000000-0000-4000-8000-000000000000")).status,
-      404,
+      400,
     );
     response = await upload(admin1, png);
     assert.equal(response.status, 200);
@@ -91,7 +118,7 @@ test(
           headers: { ...(await httpAuthHeaders(outsider)), Origin: origin },
         })
       ).status,
-      403,
+      404,
     );
     response = await fetch(url, { headers: await httpAuthHeaders(admin2) });
     assert.equal(response.status, 200);

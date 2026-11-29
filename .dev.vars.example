@@ -3,3 +3,9 @@ DATABASE_URL=postgres://directory_test:local_test_only@db:5432/directory_test
 CLERK_SECRET_KEY=sk_test_REPLACE_ME
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
 ADMIN_USER_IDS=user_first,user_second
+
+# Production needs PHOTO_S3_ENDPOINT (HTTPS R2 S3 endpoint), PHOTO_S3_BUCKET,
+# PHOTO_S3_ACCESS_KEY_ID and PHOTO_S3_SECRET_ACCESS_KEY as server secrets.
+# Configure R2 CORS for the app origin, PUT and Content-Type. Expire objects
+# under staging/ with an R2 lifecycle rule; signed PUT URLs can be replayed
+# until their five-minute expiry. Local development uses synthetic credentials.
