@@ -1,6 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { clerk as clerkTesting, clerkSetup } from "@clerk/testing/playwright";
-import { reportBrowserFailure } from "./browser-diagnostics.ts";
+import {
+  capturePhotoResponses,
+  reportBrowserFailure,
+  validatedListingId,
+} from "./browser-diagnostics.ts";
 import { png } from "./image-fixtures";
 
 import assert from "node:assert/strict";
@@ -28,7 +32,7 @@ test.beforeAll(async () => {
 test("buyers reopen saved searches in fresh contexts; admins and sellers reopen drafts", async ({
   page,
   browser,
-}) => {
+}, info) => {
   test.setTimeout(600_000);
   const dir = await mkdtemp(join(tmpdir(), "admin-browser-"));
   const project = `admin-browser-${randomBytes(6).toString("hex")}`;
@@ -207,6 +211,7 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       selected,
     );
     const sellerPage = await browser.newPage();
+    const photoResponses = capturePhotoResponses(sellerPage);
     try {
       await sellerPage.goto(base);
       await clerkTesting.signIn({ page: sellerPage, emailAddress: sellerEmail });
@@ -396,6 +401,28 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
       } finally {
         await publicPage.close();
       }
+    } catch (error) {
+      try {
+        const selectedListingId = validatedListingId(
+          await sellerPage
+            .getByLabel("Pilih draf tersimpan")
+            .inputValue({ timeout: 1000 })
+            .catch(() => null),
+        );
+        await reportBrowserFailure(
+          { page: sellerPage },
+          {
+            status: "failed",
+            expectedStatus: "passed",
+            outputPath: () => info.outputPath("seller", "browser-failure.json"),
+          },
+          { selectedListingId, photoResponses: await photoResponses() },
+          true,
+        );
+      } catch {
+        console.error("Seller failure details unavailable.");
+      }
+      throw error;
     } finally {
       await sellerPage.close();
     }

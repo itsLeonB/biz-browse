@@ -1,6 +1,45 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page, Response, TestInfo } from "@playwright/test";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function validatedListingId(value: string | null) {
+  return value && uuid.test(value) ? value : undefined;
+}
+
+export function capturePhotoResponses(page: Page) {
+  const summaries: { status: number; listingId?: string; resultCount: number | null }[] = [];
+  const pending = new Set<Promise<void>>();
+  const onResponse = (response: Response) => {
+    const url = new URL(response.url());
+    if (url.pathname !== "/api/photos" || response.request().method() !== "GET") return;
+    const summary = {
+      status: response.status(),
+      listingId: validatedListingId(url.searchParams.get("listing")),
+      resultCount: null as number | null,
+    };
+    summaries.push(summary);
+    if (summaries.length > 10) summaries.shift();
+    const task = response
+      .json()
+      .then((body: unknown) => {
+        if (Array.isArray(body)) summary.resultCount = body.length;
+      })
+      .catch(() => {});
+    pending.add(task);
+    void task.finally(() => pending.delete(task));
+  };
+  page.on("response", onResponse);
+  return async () => {
+    page.off("response", onResponse);
+    await Promise.race([
+      Promise.all(pending),
+      new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+    ]);
+    return summaries;
+  };
+}
 
 export function redactBrowserDetails(text: string) {
   text = text.replace(/https?:\/\/[^\s"<>]+/g, (value) => {
@@ -24,7 +63,15 @@ export function redactBrowserDetails(text: string) {
     );
 }
 
-export async function reportBrowserFailure({ page }: { page: Page }, info: TestInfo) {
+export async function reportBrowserFailure(
+  { page }: { page: Page },
+  info: Pick<TestInfo, "status" | "expectedStatus" | "outputPath">,
+  extra?: {
+    photoResponses: { status: number; listingId?: string; resultCount: number | null }[];
+    selectedListingId?: string;
+  },
+  pathOnly = false,
+) {
   if (info.status === info.expectedStatus || page.isClosed()) return;
   try {
     const url = new URL(page.url());
@@ -38,8 +85,13 @@ export async function reportBrowserFailure({ page }: { page: Page }, info: TestI
       })),
     }));
     const output = JSON.stringify(
-      { url: `${url.origin}${url.pathname}`, ...details },
-      (_key, value) => (typeof value === "string" ? redactBrowserDetails(value) : value),
+      { url: pathOnly ? url.pathname : `${url.origin}${url.pathname}`, ...details, ...extra },
+      (_key, value) =>
+        typeof value === "string"
+          ? redactBrowserDetails(
+              pathOnly ? value.replace(/https?:\/\/[^\s"<>]+/g, "<REDACTED URL>") : value,
+            )
+          : value,
       2,
     );
     const path = info.outputPath("browser-failure.json");
