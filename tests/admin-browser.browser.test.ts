@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testUsers, validateKeys, type ClerkTransport } from "./admin-browser-support.ts";
@@ -91,9 +92,47 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     throw new Error(`Timed out waiting for ${label}`);
   };
   try {
+    const port = await new Promise<number>((resolve, reject) => {
+      const server = createServer();
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        if (!address || typeof address === "string") {
+          server.close();
+          reject(new Error("Could not allocate a browser test port"));
+          return;
+        }
+        server.close((error) => (error ? reject(error) : resolve(address.port)));
+      });
+    });
     await writeFile(
       join(dir, "browser-compose.json"),
-      JSON.stringify({ services: { app: { ports: ["127.0.0.1::3107"] } } }),
+      JSON.stringify({
+        services: {
+          app: {
+            ports: [`127.0.0.1:${port}:${port}`],
+            command: [
+              "npm",
+              "run",
+              "dev",
+              "--",
+              "--host",
+              "0.0.0.0",
+              "--port",
+              `${port}`,
+              "--strictPort",
+            ],
+            healthcheck: {
+              test: [
+                "CMD",
+                "node",
+                "-e",
+                `fetch('http://127.0.0.1:${port}/api/drafts').catch(() => process.exit(1))`,
+              ],
+            },
+          },
+        },
+      }),
     );
     await writeFile(join(dir, "env"), `VITE_CLERK_PUBLISHABLE_KEY=${publishable}\n`, {
       mode: 0o600,
@@ -110,7 +149,6 @@ test("buyers reopen saved searches in fresh contexts; admins and sellers reopen 
     );
     composeStarted = true;
     compose("up", "--build", "-d", "app");
-    const port = compose("port", "app", "3107").trim().split(":").at(-1);
     const base = `http://127.0.0.1:${port}`;
     await retry(async () => (await fetch(`${base}/api/drafts`)).status === 403, "test app", 300);
     await page.goto(base);
